@@ -1,25 +1,12 @@
-"use client";
-
-import { useSuspenseQuery } from "@tanstack/react-query";
-
 import { CodeBlock, TerminalHeader } from "@/components/ui";
 import { resolveCodeLanguage } from "@/lib/code-language";
-import { useTRPC } from "@/trpc/client";
-import type { LeaderboardPageData } from "@/trpc/types";
+import { caller } from "@/trpc/server";
 
+import { getHighlightedSnippet } from "./get-highlighted-snippet";
 import { LeaderboardSection } from "./leaderboard-section";
 
-export function getHighlightedSnippet(
-  rows: LeaderboardPageData["rows"],
-): LeaderboardPageData["rows"][number] | null {
-  return rows[0] ?? null;
-}
-
-export function LeaderboardPageContent() {
-  const trpc = useTRPC();
-  const { data } = useSuspenseQuery(
-    trpc.leaderboard.getPageData.queryOptions(),
-  );
+export async function LeaderboardPageContent() {
+  const data = await caller.leaderboard.getPageData();
   const highlightedSnippet = getHighlightedSnippet(data.rows);
 
   if (!highlightedSnippet) {

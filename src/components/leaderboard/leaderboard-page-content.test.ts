@@ -3,7 +3,7 @@ import test from "node:test";
 
 import type { LeaderboardPageData } from "@/trpc/types";
 
-import { getHighlightedSnippet } from "./leaderboard-page-content";
+import { getHighlightedSnippet } from "./get-highlighted-snippet";
 
 function createRow(
   overrides: Partial<LeaderboardPageData["rows"][number]> = {},
