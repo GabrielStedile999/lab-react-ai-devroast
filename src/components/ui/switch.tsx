@@ -97,7 +97,7 @@ export const Switch = forwardRef<HTMLElement, SwitchProps>(
 
         {label || description ? (
           <label
-            className="flex min-w-0 cursor-pointer flex-col gap-1"
+            className="flex min-w-0 cursor-pointer items-center gap-2"
             htmlFor={switchId}
           >
             {label ? (
@@ -108,7 +108,7 @@ export const Switch = forwardRef<HTMLElement, SwitchProps>(
               </span>
             ) : null}
             {description ? (
-              <span className="text-[11px] leading-5 text-[#4B5563] [font-family:var(--font-ibm-plex-mono)]">
+              <span className="whitespace-nowrap text-[11px] leading-5 text-[#4B5563] [font-family:var(--font-ibm-plex-mono)]">
                 {description}
               </span>
             ) : null}

@@ -1,4 +1,9 @@
 export { CodeInputShell } from "./code-input-shell";
 export { HeroCodeInput } from "./hero-code-input";
+export { HomeLeaderboardPreview } from "./home-leaderboard-preview";
+export { HomeLeaderboardPreviewSection } from "./home-leaderboard-preview-section";
+export { HomeLeaderboardPreviewSkeleton } from "./home-leaderboard-preview-skeleton";
+export { HomeMetrics } from "./home-metrics";
+export { HomeMetricsSkeleton } from "./home-metrics-skeleton";
 export { HomePage } from "./home-page";
 export { LeaderboardPreview } from "./leaderboard-preview";

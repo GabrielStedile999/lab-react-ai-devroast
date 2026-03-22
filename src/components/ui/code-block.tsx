@@ -3,12 +3,9 @@ import type { ComponentPropsWithoutRef } from "react";
 import { cn } from "@/lib/cn";
 import { type CodeLanguage, getHighlightedTokens } from "@/lib/shiki";
 
-import { TerminalHeader } from "./terminal-header";
-
 export interface CodeBlockProps
   extends Omit<ComponentPropsWithoutRef<"figure">, "children"> {
   code: string;
-  filename?: string;
   lang: CodeLanguage;
   showLineNumbers?: boolean;
 }
@@ -16,7 +13,6 @@ export interface CodeBlockProps
 export async function CodeBlock({
   className,
   code,
-  filename,
   lang,
   showLineNumbers = true,
   ...props
@@ -31,8 +27,6 @@ export async function CodeBlock({
       )}
       {...props}
     >
-      <TerminalHeader caption={filename ?? `${lang}.txt`} />
-
       <div
         className={cn(
           "grid",

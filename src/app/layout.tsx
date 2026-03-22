@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { IBM_Plex_Mono, JetBrains_Mono } from "next/font/google";
 
 import { SiteNavbar } from "@/components/app-shell";
+import { TRPCReactProvider } from "@/trpc/client";
 
 import "./globals.css";
 
@@ -34,8 +35,10 @@ export default function RootLayout({
       <body
         className={`${jetBrainsMono.variable} ${ibmPlexMono.variable} bg-[#0A0A0A]`}
       >
-        <SiteNavbar />
-        {children}
+        <TRPCReactProvider>
+          <SiteNavbar />
+          {children}
+        </TRPCReactProvider>
       </body>
     </html>
   );

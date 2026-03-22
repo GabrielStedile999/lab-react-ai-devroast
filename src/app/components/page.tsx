@@ -434,15 +434,14 @@ export default async function ComponentsPage() {
           </ShowcaseSection>
 
           <ShowcaseSection
-            description="The code block is a server component. It highlights code with Shiki using the `vesper` theme and recreates the Pencil editor shell with traffic lights, a filename slot, and an optional line-number gutter."
+            description="The code block is a server component. It highlights code with Shiki using the `vesper` theme and stays intentionally reusable; terminal chrome like traffic lights and filename labels are composed outside when needed."
             eyebrow="code_block"
             title="CodeBlock"
           >
-            <CodeBlock
-              code={sampleCode}
-              filename="calculate.js"
-              lang="javascript"
-            />
+            <div className="overflow-hidden border border-[#2A2A2A]">
+              <TerminalHeader caption="calculate.js" />
+              <CodeBlock code={sampleCode} lang="javascript" />
+            </div>
           </ShowcaseSection>
 
           <ShowcaseSection
