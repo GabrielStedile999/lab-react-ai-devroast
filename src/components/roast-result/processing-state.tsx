@@ -3,11 +3,47 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
-import { startProcessingPolling } from "./processing-polling";
+import {
+  type ProcessingPollingTaskHandle,
+  startProcessingPolling,
+} from "./processing-polling";
 
 export interface RoastResultProcessingStateProps {
   pollAfterMs: number;
   routeId: string;
+}
+
+export interface StartRoastResultProcessingRefreshOptions {
+  clearTimeout?: (timer: ReturnType<typeof window.setTimeout>) => void;
+  pollAfterMs: number;
+  refresh: () => void;
+  setTimeout?: (
+    callback: () => void | Promise<void>,
+    delayMs: number,
+  ) => ReturnType<typeof window.setTimeout>;
+}
+
+export function startRoastResultProcessingRefresh({
+  clearTimeout = window.clearTimeout,
+  pollAfterMs,
+  refresh,
+  setTimeout = window.setTimeout,
+}: StartRoastResultProcessingRefreshOptions): () => void {
+  return startProcessingPolling({
+    poll: async () => {
+      refresh();
+    },
+    pollAfterMs,
+    schedule: (callback, delayMs): ProcessingPollingTaskHandle => {
+      const timer = setTimeout(callback, delayMs);
+
+      return {
+        cancel() {
+          clearTimeout(timer);
+        },
+      };
+    },
+  });
 }
 
 export function RoastResultProcessingState({
@@ -17,19 +53,10 @@ export function RoastResultProcessingState({
   const router = useRouter();
 
   useEffect(() => {
-    return startProcessingPolling({
-      poll: async () => {
-        router.refresh();
-      },
+    return startRoastResultProcessingRefresh({
       pollAfterMs,
-      schedule: (callback, delayMs) => {
-        const timer = window.setTimeout(callback, delayMs);
-
-        return {
-          cancel() {
-            window.clearTimeout(timer);
-          },
-        };
+      refresh: () => {
+        router.refresh();
       },
     });
   }, [pollAfterMs, router]);
