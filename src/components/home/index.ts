@@ -4,6 +4,7 @@ export { HomeLeaderboardPreview } from "./home-leaderboard-preview";
 export { HomeLeaderboardPreviewSection } from "./home-leaderboard-preview-section";
 export { HomeLeaderboardPreviewSkeleton } from "./home-leaderboard-preview-skeleton";
 export { HomeMetrics } from "./home-metrics";
+export { HomeMetricsServer } from "./home-metrics-server";
 export { HomeMetricsSkeleton } from "./home-metrics-skeleton";
 export { HomePage } from "./home-page";
 export { LeaderboardPreview } from "./leaderboard-preview";

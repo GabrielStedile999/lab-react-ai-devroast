@@ -1,27 +1,27 @@
 "use client";
 
 import NumberFlow from "@number-flow/react";
-import { useSuspenseQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import { useTRPC } from "@/trpc/client";
+interface HomeMetricsProps {
+  averageScore: number;
+  totalRoasts: number;
+}
 
-export function HomeMetrics() {
-  const trpc = useTRPC();
-  const { data } = useSuspenseQuery(trpc.home.getMetrics.queryOptions());
+export function HomeMetrics({ averageScore, totalRoasts }: HomeMetricsProps) {
   const [animatedTotalRoasts, setAnimatedTotalRoasts] = useState(0);
   const [animatedAverageScore, setAnimatedAverageScore] = useState(0);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      setAnimatedTotalRoasts(data.totalRoasts);
-      setAnimatedAverageScore(data.averageScore);
+      setAnimatedTotalRoasts(totalRoasts);
+      setAnimatedAverageScore(averageScore);
     });
 
     return () => {
       window.cancelAnimationFrame(frame);
     };
-  }, [data.averageScore, data.totalRoasts]);
+  }, [averageScore, totalRoasts]);
 
   return (
     <div className="flex flex-wrap items-center justify-center gap-6 px-4 text-xs text-[#4B5563] [font-family:var(--font-ibm-plex-mono)]">
