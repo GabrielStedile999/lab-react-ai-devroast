@@ -1,11 +1,11 @@
 import { cacheLife } from "next/cache";
 import { Suspense } from "react";
 
-import { CodeBlock, TerminalHeader } from "@/components/ui";
-import { resolveCodeLanguage } from "@/lib/code-language";
+import { TerminalHeader } from "@/components/ui";
 import { caller } from "@/trpc/server";
 
 import { getHighlightedSnippet } from "./get-highlighted-snippet";
+import { LeaderboardCachedCodeBlock } from "./leaderboard-cached-code-block";
 import { LeaderboardSection } from "./leaderboard-section";
 
 async function getLeaderboardPageData() {
@@ -53,9 +53,9 @@ export async function LeaderboardPageContent() {
           <div className="overflow-hidden border border-[#2A2A2A] bg-[#050505]">
             <TerminalHeader caption={`${highlightedSnippet.language}.txt`} />
             <Suspense fallback={null}>
-              <CodeBlock
+              <LeaderboardCachedCodeBlock
                 code={highlightedSnippet.sourceCode}
-                lang={resolveCodeLanguage(highlightedSnippet.language)}
+                language={highlightedSnippet.language}
               />
             </Suspense>
           </div>

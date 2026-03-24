@@ -7,6 +7,10 @@ const leaderboardPageContentFile = path.resolve(
   process.cwd(),
   "src/components/leaderboard/leaderboard-page-content.tsx",
 );
+const leaderboardCachedCodeBlockFile = path.resolve(
+  process.cwd(),
+  "src/components/leaderboard/leaderboard-cached-code-block.tsx",
+);
 const leaderboardCodeRowFile = path.resolve(
   process.cwd(),
   "src/components/leaderboard/leaderboard-code-row.tsx",
@@ -20,19 +24,26 @@ const roastResultPageFile = path.resolve(
   "src/components/roast-result/page.tsx",
 );
 
-test("server code block usages are wrapped in suspense boundaries", async () => {
+test("leaderboard code block usages go through a cached suspense-safe wrapper", async () => {
   const [
     leaderboardPageContentSource,
+    leaderboardCachedCodeBlockSource,
     leaderboardCodeRowSource,
     leaderboardSectionSource,
     roastPageSource,
   ] = await Promise.all([
     readFile(leaderboardPageContentFile, "utf8"),
+    readFile(leaderboardCachedCodeBlockFile, "utf8"),
     readFile(leaderboardCodeRowFile, "utf8"),
     readFile(leaderboardSectionFile, "utf8"),
     readFile(roastResultPageFile, "utf8"),
   ]);
 
+  assert.match(leaderboardCachedCodeBlockSource, /"use cache"/);
+  assert.match(leaderboardCachedCodeBlockSource, /cacheLife\(["']hours["']\)/);
+  assert.match(leaderboardCachedCodeBlockSource, /<CodeBlock/);
+  assert.match(leaderboardPageContentSource, /<LeaderboardCachedCodeBlock/);
+  assert.match(leaderboardCodeRowSource, /<LeaderboardCachedCodeBlock/);
   assert.match(leaderboardPageContentSource, /<Suspense fallback=\{null\}>/);
   assert.match(leaderboardCodeRowSource, /<Suspense fallback=\{null\}>/);
   assert.match(
