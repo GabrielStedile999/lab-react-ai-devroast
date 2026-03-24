@@ -14,7 +14,10 @@ test("components route streams the server code block behind suspense", async () 
   const file = new URL("./page.tsx", import.meta.url);
   const source = await readFile(file, "utf8");
 
+  assert.match(source, /async function ComponentsShowcaseCodeBlock\(\)/);
+  assert.match(source, /"use cache"/);
+  assert.match(source, /cacheLife\(["']hours["']\)/);
   assert.match(source, /Suspense/);
   assert.match(source, /<Suspense fallback=\{null\}>/);
-  assert.match(source, /<CodeBlock code=\{sampleCode\} lang="javascript" \/>/);
+  assert.match(source, /<ComponentsShowcaseCodeBlock \/>/);
 });

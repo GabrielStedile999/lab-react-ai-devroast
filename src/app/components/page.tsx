@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { cacheLife } from "next/cache";
 import { type ReactNode, Suspense } from "react";
 
 import { ScoreRing } from "@/components/analysis";
@@ -119,6 +120,13 @@ function ShowcaseSection({
       {children}
     </section>
   );
+}
+
+async function ComponentsShowcaseCodeBlock() {
+  "use cache";
+  cacheLife("hours");
+
+  return <CodeBlock code={sampleCode} lang="javascript" />;
 }
 
 export default async function ComponentsPage() {
@@ -441,7 +449,7 @@ export default async function ComponentsPage() {
             <div className="overflow-hidden border border-[#2A2A2A]">
               <TerminalHeader caption="calculate.js" />
               <Suspense fallback={null}>
-                <CodeBlock code={sampleCode} lang="javascript" />
+                <ComponentsShowcaseCodeBlock />
               </Suspense>
             </div>
           </ShowcaseSection>
