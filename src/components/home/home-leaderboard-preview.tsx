@@ -1,8 +1,17 @@
+import { cacheLife } from "next/cache";
+
 import { LeaderboardSection } from "@/components/leaderboard";
 import { caller } from "@/trpc/server";
 
+async function getHomeLeaderboardPreviewData() {
+  "use cache";
+  cacheLife("hours");
+
+  return caller.home.getLeaderboardPreview();
+}
+
 export async function HomeLeaderboardPreview() {
-  const data = await caller.home.getLeaderboardPreview();
+  const data = await getHomeLeaderboardPreviewData();
 
   return (
     <LeaderboardSection
