@@ -7,4 +7,6 @@ test("leaderboard page content stays server-rendered for async code highlighting
   const source = await readFile(file, "utf8");
 
   assert.equal(source.includes('"use client";'), false);
+  assert.equal(source.includes('"use cache";'), true);
+  assert.match(source, /cacheLife\(["']hours["']\)/);
 });

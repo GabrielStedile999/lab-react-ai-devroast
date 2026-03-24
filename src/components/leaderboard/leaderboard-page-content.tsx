@@ -1,3 +1,5 @@
+import { cacheLife } from "next/cache";
+
 import { CodeBlock, TerminalHeader } from "@/components/ui";
 import { resolveCodeLanguage } from "@/lib/code-language";
 import { caller } from "@/trpc/server";
@@ -6,6 +8,9 @@ import { getHighlightedSnippet } from "./get-highlighted-snippet";
 import { LeaderboardSection } from "./leaderboard-section";
 
 export async function LeaderboardPageContent() {
+  "use cache";
+  cacheLife("hours");
+
   const data = await caller.leaderboard.getPageData();
   const highlightedSnippet = getHighlightedSnippet(data.rows);
 
