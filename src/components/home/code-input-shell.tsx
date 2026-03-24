@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 
-import { TerminalHeader } from "@/components/ui";
+import { TerminalHeader } from "@/components/ui/terminal-header";
 import { useEditorShikiHighlighter } from "@/hooks/use-editor-shiki-highlighter";
 import {
   type EditorLanguageId,
