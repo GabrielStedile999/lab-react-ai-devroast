@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 
+import { startProcessingPolling } from "./processing-polling";
+
 export interface RoastResultProcessingStateProps {
   pollAfterMs: number;
   routeId: string;
@@ -15,13 +17,21 @@ export function RoastResultProcessingState({
   const router = useRouter();
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      router.refresh();
-    }, pollAfterMs);
+    return startProcessingPolling({
+      poll: async () => {
+        router.refresh();
+      },
+      pollAfterMs,
+      schedule: (callback, delayMs) => {
+        const timer = window.setTimeout(callback, delayMs);
 
-    return () => {
-      window.clearTimeout(timer);
-    };
+        return {
+          cancel() {
+            window.clearTimeout(timer);
+          },
+        };
+      },
+    });
   }, [pollAfterMs, router]);
 
   return (
