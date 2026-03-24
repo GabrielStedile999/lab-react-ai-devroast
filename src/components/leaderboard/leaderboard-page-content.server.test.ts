@@ -7,6 +7,12 @@ test("leaderboard page content stays server-rendered for async code highlighting
   const source = await readFile(file, "utf8");
 
   assert.equal(source.includes('"use client";'), false);
-  assert.equal(source.includes('"use cache";'), true);
-  assert.match(source, /cacheLife\(["']hours["']\)/);
+  assert.match(
+    source,
+    /async function getLeaderboardPageData\(\) \{[\s\S]*?"use cache";[\s\S]*?cacheLife\(["']hours["']\);[\s\S]*?caller\.leaderboard\.getPageData\(\);[\s\S]*?\}/,
+  );
+  assert.doesNotMatch(
+    source,
+    /export async function LeaderboardPageContent\(\) \{[\s\S]*?"use cache";/,
+  );
 });

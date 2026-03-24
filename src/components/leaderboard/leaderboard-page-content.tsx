@@ -7,11 +7,15 @@ import { caller } from "@/trpc/server";
 import { getHighlightedSnippet } from "./get-highlighted-snippet";
 import { LeaderboardSection } from "./leaderboard-section";
 
-export async function LeaderboardPageContent() {
+async function getLeaderboardPageData() {
   "use cache";
   cacheLife("hours");
 
-  const data = await caller.leaderboard.getPageData();
+  return caller.leaderboard.getPageData();
+}
+
+export async function LeaderboardPageContent() {
+  const data = await getLeaderboardPageData();
   const highlightedSnippet = getHighlightedSnippet(data.rows);
 
   if (!highlightedSnippet) {
