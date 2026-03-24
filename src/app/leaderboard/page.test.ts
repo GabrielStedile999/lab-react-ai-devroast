@@ -3,7 +3,10 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
-const pageFile = new URL("./page.tsx", import.meta.url);
+const pageFile = path.resolve(
+  process.cwd(),
+  "src/app/(app)/leaderboard/page.tsx",
+);
 const nextConfigFile = path.resolve(process.cwd(), "next.config.ts");
 const forbiddenRouteCacheEscapes = [
   /export const dynamic\s*=\s*["']force-dynamic["']/,

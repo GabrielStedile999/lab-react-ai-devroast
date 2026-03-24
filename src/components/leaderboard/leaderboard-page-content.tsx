@@ -1,4 +1,5 @@
 import { cacheLife } from "next/cache";
+import { Suspense } from "react";
 
 import { CodeBlock, TerminalHeader } from "@/components/ui";
 import { resolveCodeLanguage } from "@/lib/code-language";
@@ -51,10 +52,12 @@ export async function LeaderboardPageContent() {
         <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_220px] lg:items-start">
           <div className="overflow-hidden border border-[#2A2A2A] bg-[#050505]">
             <TerminalHeader caption={`${highlightedSnippet.language}.txt`} />
-            <CodeBlock
-              code={highlightedSnippet.sourceCode}
-              lang={resolveCodeLanguage(highlightedSnippet.language)}
-            />
+            <Suspense fallback={null}>
+              <CodeBlock
+                code={highlightedSnippet.sourceCode}
+                lang={resolveCodeLanguage(highlightedSnippet.language)}
+              />
+            </Suspense>
           </div>
 
           <div className="flex flex-col gap-3 border border-[#2A2A2A] bg-[#050505] px-5 py-6">

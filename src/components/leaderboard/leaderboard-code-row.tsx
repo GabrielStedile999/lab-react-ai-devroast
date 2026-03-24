@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { CodeBlock } from "@/components/ui";
 import { resolveCodeLanguage } from "@/lib/code-language";
@@ -51,11 +52,13 @@ export async function LeaderboardCodeRow({ row }: LeaderboardCodeRowProps) {
         </Link>
 
         <div className="relative max-h-52 overflow-hidden transition-all duration-200 ease-out group-open:max-h-[720px]">
-          <CodeBlock
-            className="border-[#1F1F1F] bg-[#0B0B0B] shadow-none"
-            code={row.sourceCode}
-            lang={resolveCodeLanguage(row.language)}
-          />
+          <Suspense fallback={null}>
+            <CodeBlock
+              className="border-[#1F1F1F] bg-[#0B0B0B] shadow-none"
+              code={row.sourceCode}
+              lang={resolveCodeLanguage(row.language)}
+            />
+          </Suspense>
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#050505] via-[#050505]/90 to-transparent transition-opacity duration-200 ease-out group-open:opacity-0" />
         </div>
       </div>

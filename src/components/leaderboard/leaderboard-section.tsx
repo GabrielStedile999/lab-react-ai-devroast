@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { ScoreRing } from "@/components/analysis";
 import { SectionTitle } from "@/components/ui";
@@ -58,7 +59,11 @@ export function LeaderboardSection({
           </div>
 
           {expandableCode
-            ? rows.map((row) => <LeaderboardCodeRow key={row.id} row={row} />)
+            ? rows.map((row) => (
+                <Suspense fallback={null} key={row.id}>
+                  <LeaderboardCodeRow row={row} />
+                </Suspense>
+              ))
             : rows.map((row) => (
                 <TableRow
                   href={row.href}

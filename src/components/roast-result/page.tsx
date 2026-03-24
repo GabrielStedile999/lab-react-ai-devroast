@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 
 import { ScoreRing } from "@/components/analysis";
 import {
@@ -69,7 +70,9 @@ export async function RoastResultPage({ roast }: RoastResultPageProps) {
           <SectionTitle>your_submission</SectionTitle>
           <div className="overflow-hidden border border-[#2A2A2A] bg-[#050505]">
             <TerminalHeader caption={roast.codeFilename} />
-            <CodeBlock code={roast.code} lang={roast.codeLanguage} />
+            <Suspense fallback={null}>
+              <CodeBlock code={roast.code} lang={roast.codeLanguage} />
+            </Suspense>
           </div>
         </section>
 

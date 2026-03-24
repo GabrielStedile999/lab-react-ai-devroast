@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import type { ReactNode } from "react";
+import { type ReactNode, Suspense } from "react";
 
 import { ScoreRing } from "@/components/analysis";
 import { Navbar } from "@/components/app-shell";
@@ -440,7 +440,9 @@ export default async function ComponentsPage() {
           >
             <div className="overflow-hidden border border-[#2A2A2A]">
               <TerminalHeader caption="calculate.js" />
-              <CodeBlock code={sampleCode} lang="javascript" />
+              <Suspense fallback={null}>
+                <CodeBlock code={sampleCode} lang="javascript" />
+              </Suspense>
             </div>
           </ShowcaseSection>
 
