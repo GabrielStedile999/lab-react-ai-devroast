@@ -1,7 +1,8 @@
 import { cacheLife } from "next/cache";
 
-import { LeaderboardSection } from "@/components/leaderboard";
 import { caller } from "@/trpc/server";
+
+import { LeaderboardPreview } from "./leaderboard-preview";
 
 async function getHomeLeaderboardPreviewData() {
   "use cache";
@@ -13,13 +14,5 @@ async function getHomeLeaderboardPreviewData() {
 export async function HomeLeaderboardPreview() {
   const data = await getHomeLeaderboardPreviewData();
 
-  return (
-    <LeaderboardSection
-      averageScore={data.stats.averageScore}
-      expandableCode
-      isFallback={data.isFallback}
-      rows={data.rows}
-      totalRoasts={data.stats.totalRoasts}
-    />
-  );
+  return <LeaderboardPreview data={data} expandableCode />;
 }
