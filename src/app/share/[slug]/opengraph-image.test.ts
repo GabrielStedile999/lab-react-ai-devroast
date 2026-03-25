@@ -28,7 +28,7 @@ declare global {
   var __TEST_SHARE_OG_LOOKUP__:
     | {
         calls: string[];
-        error: Error | null;
+        errorKind: "malformed" | "unexpected" | null;
         roast: unknown;
       }
     | undefined;
@@ -71,12 +71,15 @@ function renderNodeToText(node: unknown): string {
   return "";
 }
 
-async function loadOgRouteModule(roast: unknown, error: Error | null = null) {
+async function loadOgRouteModule(
+  roast: unknown,
+  errorKind: "malformed" | "unexpected" | null = null,
+) {
   const tempDir = await mkdtemp(path.join(process.cwd(), ".share-og-test-"));
 
   globalThis.__TEST_SHARE_OG_LOOKUP__ = {
     calls: [],
-    error,
+    errorKind,
     roast,
   };
 
@@ -98,6 +101,7 @@ async function loadOgRouteModule(roast: unknown, error: Error | null = null) {
     writeFile(
       shareContractFile,
       [
+        "export class ShareRoastContractError extends Error {}",
         "const schemaKeys = ['description', 'languageLabel', 'lineCount', 'score', 'shareSlug', 'verdict', 'verdictQuote'];",
         "export const shareRoastContractSchema = {",
         "  safeParse(value) {",
@@ -117,8 +121,11 @@ async function loadOgRouteModule(roast: unknown, error: Error | null = null) {
         "};",
         "export async function resolveSharedRoastBySlug(shareSlug) {",
         "  globalThis.__TEST_SHARE_OG_LOOKUP__.calls.push(shareSlug);",
-        "  if (globalThis.__TEST_SHARE_OG_LOOKUP__.error) {",
-        "    throw globalThis.__TEST_SHARE_OG_LOOKUP__.error;",
+        "  if (globalThis.__TEST_SHARE_OG_LOOKUP__.errorKind === 'malformed') {",
+        "    throw new ShareRoastContractError('invalid share roast');",
+        "  }",
+        "  if (globalThis.__TEST_SHARE_OG_LOOKUP__.errorKind === 'unexpected') {",
+        "    throw new Error('unexpected share failure');",
         "  }",
         "  return globalThis.__TEST_SHARE_OG_LOOKUP__.roast ?? null;",
         "}",
@@ -246,11 +253,7 @@ test("share OG route renders the core roast regions into the Takumi card", async
 });
 
 test("share OG route falls back to a safe minimal card for malformed share data", async () => {
-  const { cleanup, module } = await loadOgRouteModule({
-    description: null,
-    score: "oops",
-    verdict: 42,
-  });
+  const { cleanup, module } = await loadOgRouteModule(null, "malformed");
 
   try {
     const response = await module.default({
@@ -267,17 +270,14 @@ test("share OG route falls back to a safe minimal card for malformed share data"
   }
 });
 
-test("share OG route keeps 404 behavior when share resolution fails", async () => {
-  const { cleanup, module } = await loadOgRouteModule(
-    null,
-    new Error("invalid share roast"),
-  );
+test("share OG route rethrows unexpected resolver failures", async () => {
+  const { cleanup, module } = await loadOgRouteModule(null, "unexpected");
 
   try {
     await assert.rejects(
       () =>
         module.default({ params: Promise.resolve({ slug: "share-fixed" }) }),
-      /__NEXT_NOT_FOUND__/,
+      /unexpected share failure/,
     );
   } finally {
     await cleanup();

@@ -7,6 +7,8 @@ import {
 } from "@/components/roast-share/og-card";
 import {
   resolveSharedRoastBySlug,
+  type ShareRoastContract,
+  ShareRoastContractError,
   shareRoastContractSchema,
 } from "@/features/roast/share/share-contract";
 
@@ -63,7 +65,22 @@ function mapRoastToOgCard(slug: string, roast: unknown): RoastShareOgCardData {
 
 export default async function OpenGraphImage(props: ShareOgImageProps) {
   const { slug } = await props.params;
-  const roast = await resolveSharedRoastBySlug(slug).catch(() => null);
+  let roast: ShareRoastContract | null;
+
+  try {
+    roast = await resolveSharedRoastBySlug(slug);
+  } catch (error) {
+    if (error instanceof ShareRoastContractError) {
+      const fallbackCard = createFallbackCard(slug);
+
+      return new ImageResponse(<RoastShareOgCard roast={fallbackCard} />, {
+        height: size.height,
+        width: size.width,
+      });
+    }
+
+    throw error;
+  }
 
   if (!roast) {
     notFound();

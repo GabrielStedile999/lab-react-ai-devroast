@@ -19,6 +19,13 @@ export const shareRoastContractSchema = z.object({
 
 export type ShareRoastContract = z.infer<typeof shareRoastContractSchema>;
 
+export class ShareRoastContractError extends Error {
+  constructor(message = "Invalid share roast contract") {
+    super(message);
+    this.name = "ShareRoastContractError";
+  }
+}
+
 interface ResolveSharedRoastBySlugOptions {
   lookup?: RoastShareLookup;
 }
@@ -39,7 +46,13 @@ export function mapRoastShareRecordToContract(
     return null;
   }
 
-  return shareRoastContractSchema.parse(record);
+  const parsed = shareRoastContractSchema.safeParse(record);
+
+  if (!parsed.success) {
+    throw new ShareRoastContractError("Invalid share roast contract");
+  }
+
+  return parsed.data;
 }
 
 export async function resolveSharedRoastBySlug(
