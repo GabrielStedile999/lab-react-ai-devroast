@@ -110,6 +110,32 @@ function createClaim(
   };
 }
 
+test("resolveRoastRouteState exposes processing as a public route state", async () => {
+  const persistence: RoastPersistence = {
+    claimPendingGeneration: async () =>
+      createClaim(
+        createSnapshot("processing", {
+          startedAt: new Date("2026-03-24T12:00:01.000Z"),
+        }),
+        false,
+      ),
+    completeReport: async () => undefined,
+    createPendingReport: async () => ({ routeId: "route-fixed" }),
+    failReport: async () => undefined,
+    getReportByRouteId: async () => createSnapshot("processing"),
+  };
+
+  const state = await resolveRoastRouteState("route-fixed", {
+    persistence,
+  });
+
+  assert.deepEqual(state, {
+    pollAfterMs: 1000,
+    routeId: "route-fixed",
+    status: "processing",
+  });
+});
+
 test("resolveRoastRouteState returns completed immediately when the current request wins the claim", async () => {
   const completedSnapshot = createSnapshot("completed", {
     completedAt: new Date("2026-03-24T12:00:05.000Z"),
@@ -192,6 +218,7 @@ test("resolveRoastRouteState returns completed immediately when the current requ
   });
 
   assert.equal(state?.status, "completed");
+  assert.equal(state?.roast.id, "route-fixed");
   assert.equal(completedArgs !== undefined, true);
 });
 
