@@ -1,37 +1,121 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createHeroCodeInputSubmitHandler } from "./hero-code-input";
+import { JSDOM } from "jsdom";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 
-test("hero code input submits createRoast payload and navigates to the roast route", async () => {
-  const mutationCalls: unknown[] = [];
-  const pushedRoutes: string[] = [];
+import { HeroCodeInput } from "./hero-code-input";
 
-  const handleSubmit = createHeroCodeInputSubmitHandler({
-    code: 'console.log("hello")',
-    createRoast: {
-      mutateAsync: async (input) => {
-        mutationCalls.push(input);
-        return { routeId: "route-123" };
-      },
-    },
-    effectiveLanguage: "typescript",
-    isRoastModeEnabled: true,
-    router: {
-      push: (route) => {
-        pushedRoutes.push(route);
-      },
-    },
+function dispatchClick(element: Element) {
+  element.dispatchEvent(
+    new window.MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+    }),
+  );
+}
+
+function dispatchInput(
+  element: HTMLTextAreaElement | HTMLSelectElement,
+  value: string,
+) {
+  const prototype = Object.getPrototypeOf(element) as {
+    value?: { set?: (targetValue: string) => void };
+  };
+  const valueSetter = Object.getOwnPropertyDescriptor(prototype, "value")?.set;
+
+  valueSetter?.call(element, value);
+  element.dispatchEvent(new window.Event("input", { bubbles: true }));
+  element.dispatchEvent(new window.Event("change", { bubbles: true }));
+}
+
+test("HeroCodeInput submits the selected payload and navigates to the created roast route", async () => {
+  const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+    url: "http://localhost",
   });
 
-  await handleSubmit();
+  globalThis.window = dom.window as typeof globalThis.window & Window;
+  globalThis.document = dom.window.document;
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: dom.window.navigator,
+  });
+  globalThis.HTMLElement = dom.window.HTMLElement;
+  globalThis.HTMLButtonElement = dom.window.HTMLButtonElement;
+  globalThis.HTMLSelectElement = dom.window.HTMLSelectElement;
+  globalThis.HTMLTextAreaElement = dom.window.HTMLTextAreaElement;
+  globalThis.PointerEvent =
+    dom.window.PointerEvent ??
+    (dom.window.MouseEvent as typeof globalThis.PointerEvent);
+  globalThis.Node = dom.window.Node;
+  (
+    globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
+  ).IS_REACT_ACT_ENVIRONMENT = true;
+  globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => {
+    callback(0);
+    return 0;
+  };
+  globalThis.cancelAnimationFrame = () => undefined;
+
+  const mutationCalls: unknown[] = [];
+  const pushedRoutes: string[] = [];
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+
+  await act(async () => {
+    root.render(
+      createElement(HeroCodeInput, {
+        createRoastMutation: {
+          error: null,
+          isPending: false,
+          mutateAsync: async (input: unknown) => {
+            mutationCalls.push(input);
+            return { routeId: "route-123" };
+          },
+        },
+        initialCode: 'console.log("ship it")',
+        initialSelectedLanguage: "typescript",
+        router: {
+          push: (route: string) => {
+            pushedRoutes.push(route);
+          },
+        },
+      }),
+    );
+  });
+
+  const languageSelect = container.querySelector("select");
+  const switchButton = container.querySelector('[role="switch"]');
+  const submitButton = Array.from(container.querySelectorAll("button")).find(
+    (button) => button.textContent?.includes("$ roast_my_code"),
+  );
+
+  assert.ok(languageSelect instanceof HTMLSelectElement);
+  assert.ok(switchButton instanceof HTMLButtonElement);
+  assert.ok(submitButton instanceof HTMLButtonElement);
+
+  await act(async () => {
+    dispatchInput(languageSelect, "typescript");
+    dispatchClick(switchButton);
+  });
+
+  await act(async () => {
+    dispatchClick(submitButton);
+  });
 
   assert.deepEqual(mutationCalls, [
     {
       language: "typescript",
-      mode: "full_roast",
-      sourceCode: 'console.log("hello")',
+      mode: "honest",
+      sourceCode: 'console.log("ship it")',
     },
   ]);
   assert.deepEqual(pushedRoutes, ["/roast/route-123"]);
+
+  await act(async () => {
+    root.unmount();
+  });
+  dom.window.close();
 });
