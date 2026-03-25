@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import {
   RoastResultEmptyState,
+  RoastResultErrorState,
   RoastResultPage,
   RoastResultProcessingState,
 } from "@/components/roast-result";
@@ -34,7 +35,12 @@ export default async function RoastPage({ params }: RoastPageProps) {
   }
 
   if (roastState.status === "error") {
-    return <RoastResultEmptyState routeId={roastState.routeId} />;
+    return (
+      <RoastResultErrorState
+        message={roastState.message}
+        routeId={roastState.routeId}
+      />
+    );
   }
 
   return <RoastResultPage roast={roastState.roast} />;

@@ -2,9 +2,12 @@ import { z } from "zod";
 
 import {
   createDatabaseRoastPersistence,
+  type OrchestratedRoastResult,
   orchestrateRoastGeneration,
+  type PendingGenerationClaim,
   type RoastGenerationInput,
   RoastGenerationOrchestrationError,
+  type RoastPersistence,
   resolveStoredVerdictQuote,
   roastGenerationInputSchema,
 } from "@/features/roast/server";
@@ -70,10 +73,20 @@ const roastRouteStateSchema = z.discriminatedUnion("status", [
     status: z.literal("processing"),
   }),
   z.object({
+    message: z.string(),
     routeId: z.string(),
     status: z.literal("error"),
   }),
 ]);
+
+export type RoastRouteState = z.infer<typeof roastRouteStateSchema>;
+
+interface ResolveRoastRouteStateOptions {
+  orchestrateRoast?: (
+    input: RoastGenerationInput,
+  ) => Promise<OrchestratedRoastResult>;
+  persistence?: RoastPersistence;
+}
 
 const createRoastOutputSchema = z.object({
   routeId: z.string(),
@@ -88,18 +101,15 @@ function mapFindingTone(severity: "critical" | "good" | "warning") {
 }
 
 async function persistClaimedRoast(
-  claim: Awaited<
-    ReturnType<
-      ReturnType<
-        typeof createDatabaseRoastPersistence
-      >["claimPendingGeneration"]
-    >
-  >,
+  claim: PendingGenerationClaim,
+  options: ResolveRoastRouteStateOptions,
 ) {
-  const persistence = createDatabaseRoastPersistence();
+  const persistence = options.persistence ?? createDatabaseRoastPersistence();
+  const orchestrateRoast =
+    options.orchestrateRoast ?? orchestrateRoastGeneration;
 
   try {
-    const result = await orchestrateRoastGeneration({
+    const result = await orchestrateRoast({
       language: claim.submission.language,
       mode: claim.submission.mode,
       sourceCode: claim.submission.sourceCode,
@@ -130,10 +140,15 @@ async function persistClaimedRoast(
       reportId: claim.report.id,
     });
   }
+
+  return persistence.getReportByRouteId(claim.submission.publicId);
 }
 
-async function getRoastRouteState(routeId: string) {
-  const persistence = createDatabaseRoastPersistence();
+export async function resolveRoastRouteState(
+  routeId: string,
+  options: ResolveRoastRouteStateOptions = {},
+): Promise<RoastRouteState | null> {
+  const persistence = options.persistence ?? createDatabaseRoastPersistence();
   const snapshot = await persistence.getReportByRouteId(routeId);
 
   if (!snapshot) {
@@ -144,7 +159,17 @@ async function getRoastRouteState(routeId: string) {
     const claim = await persistence.claimPendingGeneration(routeId);
 
     if (claim.didClaim) {
-      void persistClaimedRoast(claim);
+      const resolvedSnapshot = await persistClaimedRoast(claim, {
+        orchestrateRoast: options.orchestrateRoast,
+        persistence,
+      });
+
+      if (resolvedSnapshot) {
+        return resolveRoastRouteState(routeId, {
+          ...options,
+          persistence,
+        });
+      }
     }
 
     return {
@@ -164,6 +189,9 @@ async function getRoastRouteState(routeId: string) {
 
   if (snapshot.report.status === "failed") {
     return {
+      message:
+        snapshot.report.errorMessage ??
+        "The AI roast is unavailable right now. Try again in a minute.",
       routeId,
       status: "error" as const,
     };
@@ -221,6 +249,6 @@ export const roastReportsRouter = createTRPCRouter({
     )
     .output(roastRouteStateSchema.nullable())
     .query(async ({ input }) => {
-      return getRoastRouteState(input.id);
+      return resolveRoastRouteState(input.id);
     }),
 });

@@ -24,6 +24,7 @@ import type {
 } from "@/features/roast/server/contracts";
 
 interface RoastPersistenceOptions {
+  database?: ReturnType<typeof invariantDb>;
   makePublicId?: () => string;
   now?: () => Date;
 }
@@ -315,6 +316,7 @@ async function getDatabaseReportDetails(reportId: string) {
 export function createDatabaseRoastPersistence(
   options: RoastPersistenceOptions = {},
 ): RoastPersistence {
+  const db = options.database ?? invariantDb();
   const now = options.now ?? (() => new Date());
   const makePublicId = options.makePublicId ?? defaultMakePublicId;
 
@@ -330,7 +332,6 @@ export function createDatabaseRoastPersistence(
 
       if (snapshot.report.status === "pending") {
         const claimedAt = now();
-        const db = invariantDb();
         const claimedRows = await db
           .update(roastReports)
           .set({
@@ -362,7 +363,6 @@ export function createDatabaseRoastPersistence(
     },
     async completeReport(args) {
       const completedAt = now();
-      const db = invariantDb();
 
       await db.transaction(async (tx) => {
         await tx
@@ -420,39 +420,40 @@ export function createDatabaseRoastPersistence(
     async createPendingReport(input) {
       const createdAt = now();
       const routeId = makePublicId();
-      const db = invariantDb();
-      const [submission] = await db
-        .insert(roastSubmissions)
-        .values({
-          charCount: input.sourceCode.length,
-          createdAt,
-          inputMethod: "paste",
-          language: input.language as ProgrammingLanguage,
-          lineCount: countLines(input.sourceCode),
-          mode: input.mode as RoastMode,
-          publicId: routeId,
-          sourceCode: input.sourceCode,
-          sourceHash: makeSourceHash(input.sourceCode),
-          updatedAt: createdAt,
-          visibility: "private",
-        })
-        .returning({ id: roastSubmissions.id });
 
-      await db.insert(roastReports).values({
-        createdAt,
-        model: null,
-        provider: null,
-        providerPayload: null,
-        status: "pending",
-        submissionId: submission.id,
-        updatedAt: createdAt,
+      await db.transaction(async (tx) => {
+        const [submission] = await tx
+          .insert(roastSubmissions)
+          .values({
+            charCount: input.sourceCode.length,
+            createdAt,
+            inputMethod: "paste",
+            language: input.language as ProgrammingLanguage,
+            lineCount: countLines(input.sourceCode),
+            mode: input.mode as RoastMode,
+            publicId: routeId,
+            sourceCode: input.sourceCode,
+            sourceHash: makeSourceHash(input.sourceCode),
+            updatedAt: createdAt,
+            visibility: "private",
+          })
+          .returning({ id: roastSubmissions.id });
+
+        await tx.insert(roastReports).values({
+          createdAt,
+          model: null,
+          provider: null,
+          providerPayload: null,
+          status: "pending",
+          submissionId: submission.id,
+          updatedAt: createdAt,
+        });
       });
 
       return { routeId };
     },
     async failReport(args) {
       const failedAt = now();
-      const db = invariantDb();
 
       await db
         .update(roastReports)
@@ -467,7 +468,6 @@ export function createDatabaseRoastPersistence(
         .where(eq(roastReports.id, args.reportId));
     },
     async getReportByRouteId(routeId) {
-      const db = invariantDb();
       const [record] = await db
         .select({
           report: roastReports,

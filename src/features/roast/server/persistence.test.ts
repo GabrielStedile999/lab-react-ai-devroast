@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createRoastPersistence } from "./persistence";
+import type { invariantDb } from "@/db";
+
+import {
+  createDatabaseRoastPersistence,
+  createRoastPersistence,
+} from "./persistence";
 
 const roastInput = {
   language: "typescript",
@@ -98,7 +103,11 @@ test("createRoastPersistence persists completed roast artifacts for the claimed 
     provider: "openai",
     providerPayload: { provider: true },
     reportId: claimed.report.id,
-    roast: completedRoast,
+    roast: {
+      ...completedRoast,
+      diffLines: [...completedRoast.diffLines],
+      findings: [...completedRoast.findings],
+    },
   });
 
   const snapshot = await persistence.getReportByRouteId("route-fixed");
@@ -136,4 +145,78 @@ test("createRoastPersistence keeps the failed database status for UI error mappi
   );
   assert.equal(snapshot?.report.status, "failed");
   assert.equal(snapshot?.report.provider, "mock");
+});
+
+test("createDatabaseRoastPersistence wraps pending submission and report creation in one transaction", async () => {
+  const insertedSubmissions: unknown[] = [];
+  const insertedReports: unknown[] = [];
+  let insertCalls = 0;
+
+  interface FakeDatabase {
+    insert(table: { _: { name: string } }): {
+      values(value: unknown): unknown;
+    };
+    transaction<T>(callback: (tx: FakeDatabase) => Promise<T>): Promise<T>;
+  }
+
+  function createInsertBuilder(tableName: "submissions" | "reports") {
+    return {
+      values(value: unknown) {
+        if (tableName === "reports") {
+          throw new Error("report insert failed");
+        }
+
+        insertedSubmissions.push(value);
+
+        return {
+          returning() {
+            return [{ id: "submission-1" }];
+          },
+        };
+      },
+    };
+  }
+
+  const fakeDatabase: FakeDatabase = {
+    async transaction<T>(callback: (tx: FakeDatabase) => Promise<T>) {
+      const submissionSnapshot = insertedSubmissions.slice();
+      const reportSnapshot = insertedReports.slice();
+
+      try {
+        return await callback(fakeDatabase as never);
+      } catch (error) {
+        insertedSubmissions.splice(
+          0,
+          insertedSubmissions.length,
+          ...submissionSnapshot,
+        );
+        insertedReports.splice(0, insertedReports.length, ...reportSnapshot);
+        throw error;
+      }
+    },
+    insert() {
+      insertCalls += 1;
+
+      if (insertCalls === 1) {
+        return createInsertBuilder("submissions");
+      }
+
+      insertedReports.push("roast_reports");
+
+      return createInsertBuilder("reports");
+    },
+  };
+
+  const persistence = createDatabaseRoastPersistence({
+    database: fakeDatabase as unknown as ReturnType<typeof invariantDb>,
+    makePublicId: () => "route-fixed",
+    now: () => new Date("2026-03-24T12:00:00.000Z"),
+  });
+
+  await assert.rejects(() => persistence.createPendingReport(roastInput), {
+    message: "report insert failed",
+  });
+
+  assert.deepEqual(insertedSubmissions, []);
+  assert.deepEqual(insertedReports, []);
 });
