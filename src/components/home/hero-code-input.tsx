@@ -18,10 +18,6 @@ import { homeCodeSample, homeStats } from "./home-data";
 
 interface HeroCodeInputProps {
   children?: React.ReactNode;
-  createRoastMutation?: HeroCodeInputMutationState;
-  initialCode?: string;
-  initialSelectedLanguage?: EditorLanguageId;
-  router?: HeroCodeInputSubmitRouter;
 }
 
 interface HeroCodeInputSubmitResult {
@@ -36,11 +32,6 @@ interface HeroCodeInputSubmitMutation {
   }): Promise<HeroCodeInputSubmitResult>;
 }
 
-interface HeroCodeInputMutationState extends HeroCodeInputSubmitMutation {
-  error: { message: string } | null;
-  isPending: boolean;
-}
-
 interface HeroCodeInputSubmitRouter {
   push(route: string): void;
 }
@@ -53,7 +44,7 @@ interface CreateHeroCodeInputSubmitHandlerOptions {
   router: HeroCodeInputSubmitRouter;
 }
 
-export function createHeroCodeInputSubmitHandler({
+function createHeroCodeInputSubmitHandler({
   code,
   createRoast,
   effectiveLanguage,
@@ -71,28 +62,15 @@ export function createHeroCodeInputSubmitHandler({
   };
 }
 
-interface HeroCodeInputContentProps {
-  children?: React.ReactNode;
-  createRoast: HeroCodeInputMutationState;
-  initialCode?: string;
-  initialSelectedLanguage?: EditorLanguageId;
-  router: HeroCodeInputSubmitRouter;
-}
-
-function HeroCodeInputContent({
-  children,
-  createRoast,
-  initialCode = homeCodeSample,
-  initialSelectedLanguage = "auto",
-  router: navigation,
-}: HeroCodeInputContentProps) {
-  const [code, setCode] = useState(initialCode);
+export function HeroCodeInput({ children }: HeroCodeInputProps) {
+  const router = useRouter();
+  const trpc = useTRPC();
+  const [code, setCode] = useState(homeCodeSample);
   const [detectedLanguage, setDetectedLanguage] =
     useState<Exclude<EditorLanguageId, "auto">>("javascript");
   const [isRoastModeEnabled, setIsRoastModeEnabled] = useState(true);
-  const [selectedLanguage, setSelectedLanguage] = useState<EditorLanguageId>(
-    initialSelectedLanguage,
-  );
+  const [selectedLanguage, setSelectedLanguage] =
+    useState<EditorLanguageId>("auto");
   const isSubmitDisabled =
     code.trim().length === 0 || code.length > MAX_CODE_CHARACTERS;
   const effectiveLanguage: Exclude<EditorLanguageId, "auto"> =
@@ -108,12 +86,15 @@ function HeroCodeInputContent({
 
     return getEditorLanguageLabel(selectedLanguage);
   }, [code, detectedLanguage, selectedLanguage]);
+  const createRoast = useMutation(
+    trpc.roastReports.createRoast.mutationOptions(),
+  );
   const handleCreateRoast = createHeroCodeInputSubmitHandler({
     code,
     createRoast,
     effectiveLanguage,
     isRoastModeEnabled,
-    router: navigation,
+    router,
   });
 
   useEffect(() => {
@@ -184,41 +165,4 @@ function HeroCodeInputContent({
       {children}
     </section>
   );
-}
-
-function HeroCodeInputWithRuntime({ children }: HeroCodeInputProps) {
-  const router = useRouter();
-  const trpc = useTRPC();
-  const createRoast = useMutation(
-    trpc.roastReports.createRoast.mutationOptions(),
-  );
-
-  return (
-    <HeroCodeInputContent createRoast={createRoast} router={router}>
-      {children}
-    </HeroCodeInputContent>
-  );
-}
-
-export function HeroCodeInput({
-  children,
-  createRoastMutation,
-  initialCode,
-  initialSelectedLanguage,
-  router,
-}: HeroCodeInputProps) {
-  if (createRoastMutation && router) {
-    return (
-      <HeroCodeInputContent
-        createRoast={createRoastMutation}
-        initialCode={initialCode}
-        initialSelectedLanguage={initialSelectedLanguage}
-        router={router}
-      >
-        {children}
-      </HeroCodeInputContent>
-    );
-  }
-
-  return <HeroCodeInputWithRuntime>{children}</HeroCodeInputWithRuntime>;
 }

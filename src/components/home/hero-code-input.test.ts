@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createTRPCClient, unstable_localLink } from "@trpc/client";
 import { JSDOM } from "jsdom";
+import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
-import { HeroCodeInput } from "./hero-code-input";
+import { roastGenerationInputSchema } from "@/features/roast/server";
+import { TRPCProvider } from "@/trpc/client";
+import { baseProcedure, createTRPCRouter } from "@/trpc/init";
+import type { AppRouter } from "@/trpc/routers/_app";
 
 function dispatchClick(element: Element) {
   element.dispatchEvent(
@@ -16,10 +22,7 @@ function dispatchClick(element: Element) {
   );
 }
 
-function dispatchInput(
-  element: HTMLTextAreaElement | HTMLSelectElement,
-  value: string,
-) {
+function dispatchInput(element: HTMLSelectElement, value: string) {
   const prototype = Object.getPrototypeOf(element) as {
     value?: { set?: (targetValue: string) => void };
   };
@@ -35,7 +38,8 @@ test("HeroCodeInput submits the selected payload and navigates to the created ro
     url: "http://localhost",
   });
 
-  globalThis.window = dom.window as typeof globalThis.window & Window;
+  globalThis.window = dom.window as unknown as typeof globalThis.window &
+    Window;
   globalThis.document = dom.window.document;
   Object.defineProperty(globalThis, "navigator", {
     configurable: true,
@@ -45,10 +49,10 @@ test("HeroCodeInput submits the selected payload and navigates to the created ro
   globalThis.HTMLButtonElement = dom.window.HTMLButtonElement;
   globalThis.HTMLSelectElement = dom.window.HTMLSelectElement;
   globalThis.HTMLTextAreaElement = dom.window.HTMLTextAreaElement;
+  globalThis.Node = dom.window.Node;
   globalThis.PointerEvent =
     dom.window.PointerEvent ??
     (dom.window.MouseEvent as typeof globalThis.PointerEvent);
-  globalThis.Node = dom.window.Node;
   (
     globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }
   ).IS_REACT_ACT_ENVIRONMENT = true;
@@ -57,41 +61,74 @@ test("HeroCodeInput submits the selected payload and navigates to the created ro
     return 0;
   };
   globalThis.cancelAnimationFrame = () => undefined;
+  window.setTimeout = (() => 0) as unknown as typeof window.setTimeout;
+  window.clearTimeout = (() =>
+    undefined) as unknown as typeof window.clearTimeout;
 
   const mutationCalls: unknown[] = [];
   const pushedRoutes: string[] = [];
+  const queryClient = new QueryClient();
+  const router = {
+    back: () => undefined,
+    forward: () => undefined,
+    hmrRefresh: () => undefined,
+    prefetch: async () => undefined,
+    push: (route: string) => {
+      pushedRoutes.push(route);
+    },
+    refresh: () => undefined,
+    replace: () => undefined,
+  };
+  const testRouter = createTRPCRouter({
+    roastReports: createTRPCRouter({
+      createRoast: baseProcedure
+        .input(roastGenerationInputSchema)
+        .mutation(async ({ input }) => {
+          mutationCalls.push(input);
+          return { routeId: "route-123" };
+        }),
+    }),
+  });
+  const trpcClient = createTRPCClient<AppRouter>({
+    links: [
+      unstable_localLink({
+        createContext: async () => ({}),
+        router: testRouter as unknown as AppRouter,
+      }),
+    ],
+  });
+
+  const { HeroCodeInput } = await import("./hero-code-input");
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
 
   await act(async () => {
     root.render(
-      createElement(HeroCodeInput, {
-        createRoastMutation: {
-          error: null,
-          isPending: false,
-          mutateAsync: async (input: unknown) => {
-            mutationCalls.push(input);
-            return { routeId: "route-123" };
-          },
-        },
-        initialCode: 'console.log("ship it")',
-        initialSelectedLanguage: "typescript",
-        router: {
-          push: (route: string) => {
-            pushedRoutes.push(route);
-          },
-        },
-      }),
+      createElement(
+        AppRouterContext.Provider,
+        { value: router },
+        createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          createElement(
+            TRPCProvider,
+            { queryClient, trpcClient },
+            createElement(HeroCodeInput),
+          ),
+        ),
+      ),
     );
   });
 
+  const textarea = container.querySelector("textarea");
   const languageSelect = container.querySelector("select");
   const switchButton = container.querySelector('[role="switch"]');
   const submitButton = Array.from(container.querySelectorAll("button")).find(
     (button) => button.textContent?.includes("$ roast_my_code"),
   );
 
+  assert.ok(textarea instanceof HTMLTextAreaElement);
   assert.ok(languageSelect instanceof HTMLSelectElement);
   assert.ok(switchButton instanceof HTMLButtonElement);
   assert.ok(submitButton instanceof HTMLButtonElement);
@@ -109,7 +146,7 @@ test("HeroCodeInput submits the selected payload and navigates to the created ro
     {
       language: "typescript",
       mode: "honest",
-      sourceCode: 'console.log("ship it")',
+      sourceCode: textarea.value,
     },
   ]);
   assert.deepEqual(pushedRoutes, ["/roast/route-123"]);
@@ -117,5 +154,6 @@ test("HeroCodeInput submits the selected payload and navigates to the created ro
   await act(async () => {
     root.unmount();
   });
+  queryClient.clear();
   dom.window.close();
 });
