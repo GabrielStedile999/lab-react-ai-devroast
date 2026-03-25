@@ -71,6 +71,7 @@ interface RoastPersistence {
   ): Promise<{ routeId: string }>;
   failReport(args: FailReportArgs): Promise<void>;
   getReportByRouteId(routeId: string): Promise<RoastReportSnapshot | null>;
+  getReportByShareSlug(shareSlug: string): Promise<RoastReportSnapshot | null>;
 }
 
 function countLines(value: string) {
@@ -260,6 +261,28 @@ function createMemoryRoastPersistence(
     } satisfies RoastReportSnapshot;
   }
 
+  async function getReportByShareSlug(shareSlug: string) {
+    for (const report of reports.values()) {
+      if (report.shareSlug !== shareSlug) {
+        continue;
+      }
+
+      const submission = submissions.get(report.submissionId);
+
+      if (!submission) {
+        return null;
+      }
+
+      return {
+        details: cloneJsonValue(details.get(report.id) ?? buildEmptyDetails()),
+        report: cloneJsonValue(report),
+        submission: cloneJsonValue(submission),
+      } satisfies RoastReportSnapshot;
+    }
+
+    return null;
+  }
+
   return {
     async claimPendingGeneration(routeId) {
       const snapshot = await getReportByRouteId(routeId);
@@ -376,6 +399,7 @@ function createMemoryRoastPersistence(
       });
     },
     getReportByRouteId,
+    getReportByShareSlug,
   } satisfies RoastPersistence;
 }
 
@@ -661,6 +685,30 @@ export function createDatabaseRoastPersistence(
           shareSlug,
           updatedAt,
         };
+      }
+
+      return {
+        details: await getDatabaseReportDetails(db, record.report.id),
+        report: record.report,
+        submission: record.submission,
+      } satisfies RoastReportSnapshot;
+    },
+    async getReportByShareSlug(shareSlug) {
+      const [record] = await db
+        .select({
+          report: roastReports,
+          submission: roastSubmissions,
+        })
+        .from(roastReports)
+        .innerJoin(
+          roastSubmissions,
+          eq(roastReports.submissionId, roastSubmissions.id),
+        )
+        .where(eq(roastReports.shareSlug, shareSlug))
+        .limit(1);
+
+      if (!record) {
+        return null;
       }
 
       return {
