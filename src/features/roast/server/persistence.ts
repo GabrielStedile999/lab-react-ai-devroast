@@ -1,6 +1,6 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 
 import { invariantDb } from "@/db";
 import type {
@@ -26,8 +26,11 @@ import type {
 interface RoastPersistenceOptions {
   database?: ReturnType<typeof invariantDb>;
   makePublicId?: () => string;
+  makeShareSlug?: () => string;
   now?: () => Date;
 }
+
+type RoastDatabase = Pick<ReturnType<typeof invariantDb>, "select" | "update">;
 
 export interface RoastReportDetails {
   diffLines: RoastDiffLine[];
@@ -78,12 +81,45 @@ function defaultMakePublicId() {
   return createHash("sha256").update(randomUUID()).digest("hex").slice(0, 24);
 }
 
+function defaultMakeShareSlug() {
+  return randomBytes(9).toString("base64url");
+}
+
+const MAX_SHARE_SLUG_GENERATION_ATTEMPTS = 10;
+
 function makeSourceHash(value: string) {
   return createHash("sha256").update(value).digest("hex");
 }
 
 function cloneJsonValue<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
+}
+
+async function generateUniqueShareSlug(
+  makeShareSlug: () => string,
+  isAvailable: (shareSlug: string) => boolean | Promise<boolean>,
+) {
+  for (
+    let attempt = 0;
+    attempt < MAX_SHARE_SLUG_GENERATION_ATTEMPTS;
+    attempt += 1
+  ) {
+    const shareSlug = makeShareSlug();
+
+    if (await isAvailable(shareSlug)) {
+      return shareSlug;
+    }
+  }
+
+  throw new Error("Unable to generate a unique roast share slug.");
+}
+
+function isUniqueViolation(error: unknown) {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+
+  return "code" in error && error.code === "23505";
 }
 
 function buildPendingSubmission(
@@ -144,10 +180,46 @@ function createMemoryRoastPersistence(
 ): RoastPersistence {
   const now = options.now ?? (() => new Date());
   const makePublicId = options.makePublicId ?? defaultMakePublicId;
+  const makeShareSlug = options.makeShareSlug ?? defaultMakeShareSlug;
   const submissions = new Map<string, RoastSubmission>();
   const reports = new Map<string, RoastReport>();
   const details = new Map<string, RoastReportDetails>();
   const routeToReportIds = new Map<string, string[]>();
+
+  async function ensureShareSlug(reportId: string) {
+    const report = reports.get(reportId);
+
+    if (!report) {
+      throw new Error(`Roast report ${reportId} was not found.`);
+    }
+
+    if (report.shareSlug) {
+      return report.shareSlug;
+    }
+
+    const shareSlug = await generateUniqueShareSlug(
+      makeShareSlug,
+      (candidate) => {
+        for (const currentReport of reports.values()) {
+          if (
+            currentReport.id !== reportId &&
+            currentReport.shareSlug === candidate
+          ) {
+            return false;
+          }
+        }
+
+        return true;
+      },
+    );
+
+    reports.set(reportId, {
+      ...report,
+      shareSlug,
+    });
+
+    return shareSlug;
+  }
 
   async function getReportByRouteId(routeId: string) {
     const reportIds = routeToReportIds.get(routeId);
@@ -169,9 +241,21 @@ function createMemoryRoastPersistence(
       return null;
     }
 
+    if (report.status === "completed" && !report.shareSlug) {
+      await ensureShareSlug(report.id);
+    }
+
+    const latestReport = reports.get(latestReportId);
+
+    if (!latestReport) {
+      return null;
+    }
+
     return {
-      details: cloneJsonValue(details.get(report.id) ?? buildEmptyDetails()),
-      report: cloneJsonValue(report),
+      details: cloneJsonValue(
+        details.get(latestReport.id) ?? buildEmptyDetails(),
+      ),
+      report: cloneJsonValue(latestReport),
       submission: cloneJsonValue(submission),
     } satisfies RoastReportSnapshot;
   }
@@ -212,6 +296,8 @@ function createMemoryRoastPersistence(
       }
 
       const completedAt = now();
+      const shareSlug = await ensureShareSlug(args.reportId);
+
       reports.set(args.reportId, {
         ...report,
         completedAt,
@@ -221,6 +307,7 @@ function createMemoryRoastPersistence(
         provider: args.provider,
         providerPayload: cloneJsonValue(args.providerPayload),
         score: args.roast.score.toFixed(1),
+        shareSlug,
         shortHeadline: args.roast.verdictQuote.slice(1, 140),
         status: "completed",
         summary: args.roast.summary,
@@ -321,6 +408,76 @@ export function createDatabaseRoastPersistence(
   const db = options.database ?? invariantDb();
   const now = options.now ?? (() => new Date());
   const makePublicId = options.makePublicId ?? defaultMakePublicId;
+  const makeShareSlug = options.makeShareSlug ?? defaultMakeShareSlug;
+
+  async function getReportById(database: RoastDatabase, reportId: string) {
+    const [report] = await database
+      .select()
+      .from(roastReports)
+      .where(eq(roastReports.id, reportId))
+      .limit(1);
+
+    return report ?? null;
+  }
+
+  async function ensureShareSlug(
+    database: RoastDatabase,
+    reportId: string,
+    updatedAt: Date,
+  ) {
+    const existingReport = await getReportById(database, reportId);
+
+    if (!existingReport) {
+      throw new Error(`Roast report ${reportId} was not found.`);
+    }
+
+    if (existingReport.shareSlug) {
+      return existingReport.shareSlug;
+    }
+
+    for (
+      let attempt = 0;
+      attempt < MAX_SHARE_SLUG_GENERATION_ATTEMPTS;
+      attempt += 1
+    ) {
+      const shareSlug = makeShareSlug();
+
+      try {
+        const [updatedReport] = await database
+          .update(roastReports)
+          .set({
+            shareSlug,
+            updatedAt,
+          })
+          .where(
+            and(eq(roastReports.id, reportId), isNull(roastReports.shareSlug)),
+          )
+          .returning({ shareSlug: roastReports.shareSlug });
+
+        if (updatedReport) {
+          return updatedReport.shareSlug;
+        }
+
+        const currentReport = await getReportById(database, reportId);
+
+        if (!currentReport) {
+          throw new Error(`Roast report ${reportId} was not found.`);
+        }
+
+        if (currentReport.shareSlug) {
+          return currentReport.shareSlug;
+        }
+      } catch (error) {
+        if (isUniqueViolation(error)) {
+          continue;
+        }
+
+        throw error;
+      }
+    }
+
+    throw new Error("Unable to generate a unique roast share slug.");
+  }
 
   return {
     async claimPendingGeneration(routeId) {
@@ -367,6 +524,8 @@ export function createDatabaseRoastPersistence(
       const completedAt = now();
 
       await db.transaction(async (tx) => {
+        const shareSlug = await ensureShareSlug(tx, args.reportId, completedAt);
+
         await tx
           .update(roastReports)
           .set({
@@ -377,6 +536,7 @@ export function createDatabaseRoastPersistence(
             provider: args.provider,
             providerPayload: cloneJsonValue(args.providerPayload),
             score: args.roast.score.toFixed(1),
+            shareSlug,
             shortHeadline: args.roast.verdictQuote.slice(1, 140),
             status: "completed",
             summary: args.roast.summary,
@@ -486,6 +646,21 @@ export function createDatabaseRoastPersistence(
 
       if (!record) {
         return null;
+      }
+
+      if (record.report.status === "completed" && !record.report.shareSlug) {
+        const updatedAt = now();
+        const shareSlug = await ensureShareSlug(
+          db,
+          record.report.id,
+          updatedAt,
+        );
+
+        record.report = {
+          ...record.report,
+          shareSlug,
+          updatedAt,
+        };
       }
 
       return {

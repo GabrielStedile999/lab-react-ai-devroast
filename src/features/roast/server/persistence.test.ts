@@ -120,6 +120,140 @@ test("createRoastPersistence persists completed roast artifacts for the claimed 
   assert.equal(snapshot?.details.diffLines.length, 1);
 });
 
+test("createRoastPersistence assigns a stable share slug when a roast completes", async () => {
+  const persistence = createRoastPersistence({
+    makePublicId: () => "route-fixed",
+    makeShareSlug: () => "share-fixed",
+    now: () => new Date("2026-03-24T12:00:00.000Z"),
+  });
+
+  await persistence.createPendingReport(roastInput);
+  const claimed = await persistence.claimPendingGeneration("route-fixed");
+
+  await persistence.completeReport({
+    model: "gpt-4.1-mini",
+    provider: "openai",
+    providerPayload: { provider: true },
+    reportId: claimed.report.id,
+    roast: {
+      ...completedRoast,
+      diffLines: [...completedRoast.diffLines],
+      findings: [...completedRoast.findings],
+    },
+  });
+
+  const snapshot = await persistence.getReportByRouteId("route-fixed");
+
+  assert.equal(snapshot?.report.shareSlug, "share-fixed");
+});
+
+test("createRoastPersistence preserves an existing share slug", async () => {
+  const persistence = createRoastPersistence({
+    makePublicId: () => "route-fixed",
+    makeShareSlug: (() => {
+      const shareSlugs = ["first-share-slug", "second-share-slug"];
+
+      return () => shareSlugs.shift() ?? "share-fallback";
+    })(),
+    now: () => new Date("2026-03-24T12:00:00.000Z"),
+  });
+
+  await persistence.createPendingReport(roastInput);
+  const claimed = await persistence.claimPendingGeneration("route-fixed");
+
+  await persistence.completeReport({
+    model: "gpt-4.1-mini",
+    provider: "openai",
+    providerPayload: { provider: true },
+    reportId: claimed.report.id,
+    roast: {
+      ...completedRoast,
+      diffLines: [...completedRoast.diffLines],
+      findings: [...completedRoast.findings],
+    },
+  });
+
+  const firstSnapshot = await persistence.getReportByRouteId("route-fixed");
+
+  assert.equal(firstSnapshot?.report.shareSlug, "first-share-slug");
+
+  await persistence.completeReport({
+    model: "gpt-4.1-mini",
+    provider: "openai",
+    providerPayload: { provider: true, rerun: true },
+    reportId: claimed.report.id,
+    roast: {
+      ...completedRoast,
+      diffLines: [...completedRoast.diffLines],
+      findings: [...completedRoast.findings],
+    },
+  });
+
+  const secondSnapshot = await persistence.getReportByRouteId("route-fixed");
+
+  assert.equal(secondSnapshot?.report.shareSlug, "first-share-slug");
+  assert.equal(
+    secondSnapshot?.report.shareSlug,
+    firstSnapshot?.report.shareSlug,
+  );
+});
+
+test("createRoastPersistence retries share slug generation collisions", async () => {
+  const persistence = createRoastPersistence({
+    makePublicId: (() => {
+      const routeIds = ["route-first", "route-second"];
+
+      return () => routeIds.shift() ?? "route-next";
+    })(),
+    makeShareSlug: (() => {
+      const shareSlugs = ["shared-slug", "shared-slug", "unique-slug"];
+
+      return () => shareSlugs.shift() ?? "unused-slug";
+    })(),
+    now: () => new Date("2026-03-24T12:00:00.000Z"),
+  });
+
+  await persistence.createPendingReport(roastInput);
+  await persistence.createPendingReport(roastInput);
+
+  const firstClaim = await persistence.claimPendingGeneration("route-first");
+  const secondClaim = await persistence.claimPendingGeneration("route-second");
+
+  await persistence.completeReport({
+    model: "gpt-4.1-mini",
+    provider: "openai",
+    providerPayload: { provider: true },
+    reportId: firstClaim.report.id,
+    roast: {
+      ...completedRoast,
+      diffLines: [...completedRoast.diffLines],
+      findings: [...completedRoast.findings],
+    },
+  });
+
+  await persistence.completeReport({
+    model: "gpt-4.1-mini",
+    provider: "openai",
+    providerPayload: { provider: true, retry: true },
+    reportId: secondClaim.report.id,
+    roast: {
+      ...completedRoast,
+      diffLines: [...completedRoast.diffLines],
+      findings: [...completedRoast.findings],
+    },
+  });
+
+  const firstSnapshot = await persistence.getReportByRouteId("route-first");
+  const secondSnapshot = await persistence.getReportByRouteId("route-second");
+
+  assert.equal(firstSnapshot?.report.shareSlug, "shared-slug");
+  assert.equal(secondSnapshot?.report.shareSlug, "unique-slug");
+  assert.notEqual(
+    secondSnapshot?.report.shareSlug,
+    firstSnapshot?.report.shareSlug,
+  );
+});
+
 test("createRoastPersistence keeps the failed database status for UI error mapping", async () => {
   const persistence = createRoastPersistence({
     makePublicId: () => "route-fixed",
@@ -235,7 +369,7 @@ test("createDatabaseRoastPersistence uses the injected database for report detai
       providerPayload: null,
       publishedAt: null,
       score: null,
-      shareSlug: null,
+      shareSlug: null as string | null,
       shortHeadline: null,
       startedAt: null,
       status: "pending",
@@ -340,4 +474,128 @@ test("createDatabaseRoastPersistence uses the injected database for report detai
   assert.equal(snapshot?.report.id, "report-1");
   assert.equal(snapshot?.details.findings[0]?.id, "finding-1");
   assert.equal(snapshot?.details.diffLines[0]?.id, "diff-1");
+});
+
+test("createDatabaseRoastPersistence lazily backfills missing share slugs for completed reports", async () => {
+  let selectCalls = 0;
+  let updatedShareSlug: string | null = null;
+  const fakeRecord = {
+    report: {
+      completedAt: new Date("2026-03-24T12:01:00.000Z"),
+      createdAt: new Date("2026-03-24T12:00:00.000Z"),
+      errorMessage: null,
+      id: "report-1",
+      improvedCode: completedRoast.improvedCode,
+      model: "gpt-4.1-mini",
+      provider: "openai",
+      providerPayload: { provider: true },
+      publishedAt: null,
+      score: "6.4",
+      shareSlug: null as string | null,
+      shortHeadline: "not a disaster, just a draft that escaped early.",
+      startedAt: new Date("2026-03-24T12:00:30.000Z"),
+      status: "completed",
+      submissionId: "submission-1",
+      summary: completedRoast.summary,
+      updatedAt: new Date("2026-03-24T12:01:00.000Z"),
+      verdict: completedRoast.verdict,
+    },
+    submission: {
+      authorName: null,
+      charCount: roastInput.sourceCode.length,
+      createdAt: new Date("2026-03-24T12:00:00.000Z"),
+      id: "submission-1",
+      inputMethod: "paste",
+      language: "typescript",
+      lineCount: 3,
+      mode: "honest",
+      publicId: "route-fixed",
+      sessionId: null,
+      sourceCode: roastInput.sourceCode,
+      sourceHash: "hash",
+      updatedAt: new Date("2026-03-24T12:00:00.000Z"),
+      visibility: "private",
+    },
+  };
+
+  const fakeDatabase = {
+    update() {
+      return {
+        set(value: { shareSlug: string }) {
+          updatedShareSlug = value.shareSlug;
+          fakeRecord.report.shareSlug = value.shareSlug;
+
+          return {
+            where() {
+              return {
+                returning() {
+                  return [{ shareSlug: value.shareSlug }];
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+    select() {
+      selectCalls += 1;
+
+      return {
+        from() {
+          if (selectCalls === 1) {
+            return {
+              innerJoin() {
+                return {
+                  where() {
+                    return {
+                      orderBy() {
+                        return {
+                          limit() {
+                            return [fakeRecord];
+                          },
+                        };
+                      },
+                    };
+                  },
+                };
+              },
+            };
+          }
+
+          if (selectCalls === 2) {
+            return {
+              where() {
+                return {
+                  limit() {
+                    return [fakeRecord.report];
+                  },
+                };
+              },
+            };
+          }
+
+          return {
+            where() {
+              return {
+                orderBy() {
+                  return [];
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+  };
+
+  const persistence = createDatabaseRoastPersistence({
+    database: fakeDatabase as unknown as ReturnType<typeof invariantDb>,
+    makeShareSlug: () => "backfilled-share-slug",
+    now: () => new Date("2026-03-24T12:02:00.000Z"),
+  });
+
+  const snapshot = await persistence.getReportByRouteId("route-fixed");
+
+  assert.equal(updatedShareSlug, "backfilled-share-slug");
+  assert.equal(snapshot?.report.shareSlug, "backfilled-share-slug");
 });
