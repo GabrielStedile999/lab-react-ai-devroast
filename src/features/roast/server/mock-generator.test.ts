@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-import { roastGenerationOutputSchema } from "@/features/roast/server/contracts";
+import {
+  resolveStoredVerdictQuote,
+  roastGenerationOutputSchema,
+} from "@/features/roast/server/contracts";
 import { generateMockRoast } from "@/features/roast/server/mock-generator";
 
 const typescriptInput = {
@@ -133,20 +135,26 @@ test("generateMockRoast keeps non-JS fallbacks language-honest", () => {
   );
 });
 
-test("roast router maps verdict quote from the stored headline before summary", async () => {
-  const file = new URL(
-    "../../../trpc/routers/roast-reports.ts",
-    import.meta.url,
+test("resolveStoredVerdictQuote prefers the stored headline and preserves quote formatting", () => {
+  assert.equal(
+    resolveStoredVerdictQuote(
+      "there is a decent idea in here, buried under some extremely confident choices.",
+      "The core idea survives, but the implementation still invites cleanup around readability, maintainability, and modern syntax choices.",
+    ),
+    '"there is a decent idea in here, buried under some extremely confident choices."',
   );
-  const source = await readFile(file, "utf8");
 
-  assert.match(
-    source,
-    /function resolveVerdictQuote\([\s\S]*if \(shortHeadline\) \{[\s\S]*if \(summary\) \{/,
+  assert.equal(
+    resolveStoredVerdictQuote(
+      null,
+      "The core idea survives, but the implementation still invites cleanup around readability, maintainability, and modern syntax choices.",
+    ),
+    '"The core idea survives, but the implementation still invites cleanup around readability, maintainability, and modern syntax choices."',
   );
-  assert.doesNotMatch(
-    source,
-    /function resolveVerdictQuote\([\s\S]*if \(summary\) \{[\s\S]*if \(shortHeadline\) \{/,
+
+  assert.equal(
+    resolveStoredVerdictQuote('"already quoted"', null),
+    '"already quoted"',
   );
 });
 

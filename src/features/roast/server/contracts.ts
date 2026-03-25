@@ -80,3 +80,24 @@ export type RoastGenerationInput = z.infer<typeof roastGenerationInputSchema>;
 export type RoastGenerationOutput = z.infer<typeof roastGenerationOutputSchema>;
 export type RoastFinding = z.infer<typeof roastFindingSchema>;
 export type RoastDiffLine = z.infer<typeof roastDiffLineSchema>;
+
+function normalizeVerdictQuote(value: string) {
+  const trimmed = value.trim().replace(/^"+|"+$/g, "");
+
+  return `"${trimmed}"`;
+}
+
+export function resolveStoredVerdictQuote(
+  shortHeadline: string | null,
+  summary: string | null,
+) {
+  if (shortHeadline) {
+    return normalizeVerdictQuote(shortHeadline);
+  }
+
+  if (summary) {
+    return normalizeVerdictQuote(summary);
+  }
+
+  return '"this code looks like it was written during a power outage... in 2005."';
+}

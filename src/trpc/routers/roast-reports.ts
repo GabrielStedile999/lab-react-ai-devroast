@@ -13,6 +13,7 @@ import {
 } from "@/db/schema";
 import {
   type RoastGenerationInput,
+  resolveStoredVerdictQuote,
   roastGenerationInputSchema,
 } from "@/features/roast/server/contracts";
 import { generateMockRoast } from "@/features/roast/server/mock-generator";
@@ -105,27 +106,6 @@ function mapFindingTone(severity: "critical" | "good" | "warning") {
   }
 
   return severity;
-}
-
-function normalizeVerdictQuote(value: string) {
-  const trimmed = value.trim().replace(/^"+|"+$/g, "");
-
-  return `"${trimmed}"`;
-}
-
-function resolveVerdictQuote(
-  shortHeadline: string | null,
-  summary: string | null,
-) {
-  if (shortHeadline) {
-    return normalizeVerdictQuote(shortHeadline);
-  }
-
-  if (summary) {
-    return normalizeVerdictQuote(summary);
-  }
-
-  return '"this code looks like it was written during a power outage... in 2005."';
 }
 
 async function getLatestReportRecordByRouteId(routeId: string) {
@@ -309,7 +289,7 @@ async function mapCompletedRoast(routeId: string) {
       lineCount: record.submission.lineCount,
       score: Number(record.report.score ?? 0),
       verdict: record.report.verdict ?? "needs_serious_help",
-      verdictQuote: resolveVerdictQuote(
+      verdictQuote: resolveStoredVerdictQuote(
         record.report.shortHeadline,
         record.report.summary,
       ),
