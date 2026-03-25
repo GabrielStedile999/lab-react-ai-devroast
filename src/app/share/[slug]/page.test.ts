@@ -108,9 +108,17 @@ async function loadRouteModule(roast: SharedRoastRecord | null) {
       await rm(tempDir, { force: true, recursive: true });
     },
     module: module as {
-      default: (props: {
-        params: Promise<{ slug: string }>;
-      }) => Promise<{ props: { roast: SharedRoastRecord } }>;
+      default: (props: { params: Promise<{ slug: string }> }) => Promise<{
+        props: {
+          children?: {
+            props: { params: Promise<{ slug: string }> };
+            type: (props: {
+              params: Promise<{ slug: string }>;
+            }) => Promise<{ props: { roast: SharedRoastRecord } }>;
+          };
+        };
+        type: symbol | ((props: unknown) => unknown);
+      }>;
       generateMetadata: (props: {
         params: Promise<{ slug: string }>;
       }) => Promise<{
@@ -122,13 +130,35 @@ async function loadRouteModule(roast: SharedRoastRecord | null) {
   };
 }
 
+async function resolveRenderedPage(
+  module: Awaited<ReturnType<typeof loadRouteModule>>["module"],
+  slug: string,
+) {
+  const page = await module.default({ params: Promise.resolve({ slug }) });
+
+  if (page.type === Symbol.for("react.suspense")) {
+    const child = page.props.children;
+
+    assert.ok(child, "expected a Suspense child for the share page content");
+
+    return {
+      page,
+      rendered: await child.type(child.props),
+    };
+  }
+
+  return {
+    page,
+    rendered: page as { props: { roast: SharedRoastRecord } },
+  };
+}
+
 test("share route calls notFound for an unknown slug", async () => {
   const { calls, cleanup, module } = await loadRouteModule(null);
 
   try {
     await assert.rejects(
-      () =>
-        module.default({ params: Promise.resolve({ slug: "missing-share" }) }),
+      () => resolveRenderedPage(module, "missing-share"),
       /__NEXT_NOT_FOUND__/,
     );
     assert.deepEqual(calls, ["missing-share"]);
@@ -150,11 +180,10 @@ test("share route renders the public roast page for a valid slug", async () => {
   const { calls, cleanup, module } = await loadRouteModule(roast);
 
   try {
-    const result = await module.default({
-      params: Promise.resolve({ slug: "share-fixed" }),
-    });
+    const { page, rendered } = await resolveRenderedPage(module, "share-fixed");
 
-    assert.equal(result.props.roast, roast);
+    assert.equal(page.type, Symbol.for("react.suspense"));
+    assert.equal(rendered.props.roast, roast);
     assert.deepEqual(calls, ["share-fixed"]);
   } finally {
     await cleanup();

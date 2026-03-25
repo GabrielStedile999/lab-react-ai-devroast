@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 
 import { RoastSharePublicPage } from "@/components/roast-share/public-page";
 import {
@@ -63,9 +64,17 @@ export async function generateMetadata(
   };
 }
 
-export default async function SharePage({ params }: SharePageProps) {
+async function SharePageContent({ params }: SharePageProps) {
   const { slug } = await params;
   const roast = await getSharedRoastOrNotFound(slug);
 
   return <RoastSharePublicPage roast={roast} />;
+}
+
+export default function SharePage({ params }: SharePageProps) {
+  return (
+    <Suspense fallback={null}>
+      <SharePageContent params={params} />
+    </Suspense>
+  );
 }
