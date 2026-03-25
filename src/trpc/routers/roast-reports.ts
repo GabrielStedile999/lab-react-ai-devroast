@@ -88,6 +88,13 @@ interface ResolveRoastRouteStateOptions {
   persistence?: RoastPersistence;
 }
 
+export interface RoastReportsRouterDependencies {
+  orchestrateRoast?: (
+    input: RoastGenerationInput,
+  ) => Promise<OrchestratedRoastResult>;
+  persistence?: RoastPersistence;
+}
+
 const createRoastOutputSchema = z.object({
   routeId: z.string(),
 });
@@ -232,23 +239,33 @@ export async function resolveRoastRouteState(
   };
 }
 
-export const roastReportsRouter = createTRPCRouter({
-  createRoast: baseProcedure
-    .input(roastGenerationInputSchema)
-    .output(createRoastOutputSchema)
-    .mutation(async ({ input }) => {
-      const persistence = createDatabaseRoastPersistence();
+export function createRoastReportsRouter(
+  dependencies: RoastReportsRouterDependencies = {},
+) {
+  return createTRPCRouter({
+    createRoast: baseProcedure
+      .input(roastGenerationInputSchema)
+      .output(createRoastOutputSchema)
+      .mutation(async ({ input }) => {
+        const persistence =
+          dependencies.persistence ?? createDatabaseRoastPersistence();
 
-      return persistence.createPendingReport(input);
-    }),
-  getByRouteId: baseProcedure
-    .input(
-      z.object({
-        id: z.string().min(1),
+        return persistence.createPendingReport(input);
       }),
-    )
-    .output(roastRouteStateSchema.nullable())
-    .query(async ({ input }) => {
-      return resolveRoastRouteState(input.id);
-    }),
-});
+    getByRouteId: baseProcedure
+      .input(
+        z.object({
+          id: z.string().min(1),
+        }),
+      )
+      .output(roastRouteStateSchema.nullable())
+      .query(async ({ input }) => {
+        return resolveRoastRouteState(input.id, {
+          orchestrateRoast: dependencies.orchestrateRoast,
+          persistence: dependencies.persistence,
+        });
+      }),
+  });
+}
+
+export const roastReportsRouter = createRoastReportsRouter();

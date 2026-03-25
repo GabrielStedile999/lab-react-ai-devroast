@@ -8,9 +8,9 @@ export type HomeMetricsData = RouterOutputs["home"]["getMetrics"];
 export type HomeLeaderboardPreviewData =
   RouterOutputs["home"]["getLeaderboardPreview"];
 export type LeaderboardPageData = RouterOutputs["leaderboard"]["getPageData"];
-export type RoastReportRouteState = NonNullable<
-  RouterOutputs["roastReports"]["getByRouteId"]
->;
+export type RoastReportRouteResult =
+  RouterOutputs["roastReports"]["getByRouteId"];
+export type RoastReportRouteState = NonNullable<RoastReportRouteResult>;
 export type RoastReportCompletedData = Extract<
   RoastReportRouteState,
   { status: "completed" }

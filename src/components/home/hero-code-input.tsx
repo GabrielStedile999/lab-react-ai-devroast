@@ -20,6 +20,48 @@ interface HeroCodeInputProps {
   children?: React.ReactNode;
 }
 
+interface HeroCodeInputSubmitResult {
+  routeId: string;
+}
+
+interface HeroCodeInputSubmitMutation {
+  mutateAsync(input: {
+    language: Exclude<EditorLanguageId, "auto">;
+    mode: "full_roast" | "honest";
+    sourceCode: string;
+  }): Promise<HeroCodeInputSubmitResult>;
+}
+
+interface HeroCodeInputSubmitRouter {
+  push(route: string): void;
+}
+
+interface CreateHeroCodeInputSubmitHandlerOptions {
+  code: string;
+  createRoast: HeroCodeInputSubmitMutation;
+  effectiveLanguage: Exclude<EditorLanguageId, "auto">;
+  isRoastModeEnabled: boolean;
+  router: HeroCodeInputSubmitRouter;
+}
+
+export function createHeroCodeInputSubmitHandler({
+  code,
+  createRoast,
+  effectiveLanguage,
+  isRoastModeEnabled,
+  router,
+}: CreateHeroCodeInputSubmitHandlerOptions) {
+  return async function handleCreateRoast() {
+    const result = await createRoast.mutateAsync({
+      language: effectiveLanguage,
+      mode: isRoastModeEnabled ? "full_roast" : "honest",
+      sourceCode: code,
+    });
+
+    router.push(`/roast/${result.routeId}`);
+  };
+}
+
 export function HeroCodeInput({ children }: HeroCodeInputProps) {
   const router = useRouter();
   const trpc = useTRPC();
@@ -47,6 +89,13 @@ export function HeroCodeInput({ children }: HeroCodeInputProps) {
   const createRoast = useMutation(
     trpc.roastReports.createRoast.mutationOptions(),
   );
+  const handleCreateRoast = createHeroCodeInputSubmitHandler({
+    code,
+    createRoast,
+    effectiveLanguage,
+    isRoastModeEnabled,
+    router,
+  });
 
   useEffect(() => {
     if (selectedLanguage !== "auto") {
@@ -64,16 +113,6 @@ export function HeroCodeInput({ children }: HeroCodeInputProps) {
       window.clearTimeout(timer);
     };
   }, [code, selectedLanguage]);
-
-  async function handleCreateRoast() {
-    const result = await createRoast.mutateAsync({
-      language: effectiveLanguage,
-      mode: isRoastModeEnabled ? "full_roast" : "honest",
-      sourceCode: code,
-    });
-
-    router.push(`/roast/${result.routeId}`);
-  }
 
   return (
     <section className="flex flex-col items-center gap-8 pt-20 text-center sm:pt-24">

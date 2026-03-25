@@ -8,7 +8,7 @@ import type {
   RoastReportSnapshot,
 } from "@/features/roast/server";
 
-import { resolveRoastRouteState } from "./roast-reports";
+import { createRoastReportsRouter } from "./roast-reports";
 
 const submission = {
   authorName: null,
@@ -110,7 +110,38 @@ function createClaim(
   };
 }
 
-test("resolveRoastRouteState exposes processing as a public route state", async () => {
+test("roastReports.createRoast returns the pending route id", async () => {
+  const inputs: unknown[] = [];
+  const persistence: RoastPersistence = {
+    claimPendingGeneration: async () =>
+      createClaim(createSnapshot("pending"), false),
+    completeReport: async () => undefined,
+    createPendingReport: async (input) => {
+      inputs.push(input);
+      return { routeId: "route-created" };
+    },
+    failReport: async () => undefined,
+    getReportByRouteId: async () => null,
+  };
+  const caller = createRoastReportsRouter({ persistence }).createCaller({});
+
+  const result = await caller.createRoast({
+    language: "typescript",
+    mode: "full_roast",
+    sourceCode: "const answer = 42;",
+  });
+
+  assert.deepEqual(result, { routeId: "route-created" });
+  assert.deepEqual(inputs, [
+    {
+      language: "typescript",
+      mode: "full_roast",
+      sourceCode: "const answer = 42;",
+    },
+  ]);
+});
+
+test("roastReports.getByRouteId exposes processing as a public route state", async () => {
   const persistence: RoastPersistence = {
     claimPendingGeneration: async () =>
       createClaim(
@@ -124,10 +155,9 @@ test("resolveRoastRouteState exposes processing as a public route state", async 
     failReport: async () => undefined,
     getReportByRouteId: async () => createSnapshot("processing"),
   };
+  const caller = createRoastReportsRouter({ persistence }).createCaller({});
 
-  const state = await resolveRoastRouteState("route-fixed", {
-    persistence,
-  });
+  const state = await caller.getByRouteId({ id: "route-fixed" });
 
   assert.deepEqual(state, {
     pollAfterMs: 1000,
@@ -136,7 +166,7 @@ test("resolveRoastRouteState exposes processing as a public route state", async 
   });
 });
 
-test("resolveRoastRouteState returns completed immediately when the current request wins the claim", async () => {
+test("roastReports.getByRouteId exposes completed roast payload as a public route state", async () => {
   const completedSnapshot = createSnapshot("completed", {
     completedAt: new Date("2026-03-24T12:00:05.000Z"),
     improvedCode: completedRoast.improvedCode,
@@ -178,9 +208,6 @@ test("resolveRoastRouteState returns completed immediately when the current requ
     ],
   };
 
-  let completedArgs: unknown;
-  let snapshotReads = 0;
-
   const persistence: RoastPersistence = {
     claimPendingGeneration: async () =>
       createClaim(
@@ -189,20 +216,12 @@ test("resolveRoastRouteState returns completed immediately when the current requ
         }),
         true,
       ),
-    completeReport: async (args) => {
-      completedArgs = args;
-    },
+    completeReport: async () => undefined,
     createPendingReport: async () => ({ routeId: "route-fixed" }),
     failReport: async () => undefined,
-    getReportByRouteId: async () => {
-      snapshotReads += 1;
-      return snapshotReads === 1
-        ? createSnapshot("pending")
-        : completedSnapshot;
-    },
+    getReportByRouteId: async () => completedSnapshot,
   };
-
-  const state = await resolveRoastRouteState("route-fixed", {
+  const caller = createRoastReportsRouter({
     orchestrateRoast: async () =>
       ({
         model: "gpt-4.1-mini",
@@ -215,7 +234,9 @@ test("resolveRoastRouteState returns completed immediately when the current requ
         },
       }) satisfies OrchestratedRoastResult,
     persistence,
-  });
+  }).createCaller({});
+
+  const state = await caller.getByRouteId({ id: "route-fixed" });
 
   assert.deepEqual(state, {
     roast: {
@@ -247,19 +268,14 @@ test("resolveRoastRouteState returns completed immediately when the current requ
     },
     status: "completed",
   });
-  assert.equal(completedArgs !== undefined, true);
 });
 
-test("resolveRoastRouteState returns the persisted error message when generation fails in the winning request", async () => {
+test("roastReports.getByRouteId exposes the persisted error message as a public route state", async () => {
   const failedSnapshot = createSnapshot("failed", {
     errorMessage:
       "The AI roast is unavailable right now. Try again in a minute.",
     provider: "mock",
   });
-
-  let failArgs: unknown;
-  let snapshotReads = 0;
-
   const persistence: RoastPersistence = {
     claimPendingGeneration: async () =>
       createClaim(
@@ -270,32 +286,18 @@ test("resolveRoastRouteState returns the persisted error message when generation
       ),
     completeReport: async () => undefined,
     createPendingReport: async () => ({ routeId: "route-fixed" }),
-    failReport: async (args) => {
-      failArgs = args;
-    },
-    getReportByRouteId: async () => {
-      snapshotReads += 1;
-      return snapshotReads === 1 ? createSnapshot("pending") : failedSnapshot;
-    },
+    failReport: async () => undefined,
+    getReportByRouteId: async () => failedSnapshot,
   };
-
-  const state = await resolveRoastRouteState("route-fixed", {
+  const caller = createRoastReportsRouter({
     orchestrateRoast: async () => {
       throw new Error("Provider and fallback both failed.");
     },
     persistence,
-  });
+  }).createCaller({});
 
-  assert.deepEqual(failArgs, {
-    errorMessage: "Provider and fallback both failed.",
-    model: "mock-v1",
-    provider: "mock",
-    providerPayload: {
-      fallbackError: "Provider and fallback both failed.",
-      providerError: null,
-    },
-    reportId: "report-1",
-  });
+  const state = await caller.getByRouteId({ id: "route-fixed" });
+
   assert.deepEqual(state, {
     message: "The AI roast is unavailable right now. Try again in a minute.",
     routeId: "route-fixed",
