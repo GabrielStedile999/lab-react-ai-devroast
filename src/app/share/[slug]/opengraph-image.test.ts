@@ -234,9 +234,12 @@ test("share OG route renders the core roast regions into the Takumi card", async
     assert.match(text, /devroast/i);
     assert.match(text, /72\s*\/\s*10/);
     assert.match(text, /solid/i);
-    assert.match(text, /typescript/i);
+    assert.match(text, /\u00b7/);
+    assert.match(text, /lang:\s*typescript/i);
     assert.match(text, /128 lines/i);
     assert.match(text, /avoidable embarrassment/i);
+    assert.doesNotMatch(text, /public share/i);
+    assert.doesNotMatch(text, /verdict/i);
   } finally {
     await cleanup();
   }

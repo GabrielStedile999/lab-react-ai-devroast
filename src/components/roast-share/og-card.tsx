@@ -12,71 +12,78 @@ interface RoastShareOgCardProps {
   roast: RoastShareOgCardData;
 }
 
+function getVerdictDotColor(verdict: string) {
+  if (verdict === "share snapshot") {
+    return "#71717a";
+  }
+
+  return "#f43f5e";
+}
+
 export function RoastShareOgCard({ roast }: RoastShareOgCardProps) {
   return (
     <div
       style={{
+        alignItems: "center",
         background: "#09090b",
         color: "#fafafa",
         display: "flex",
-        flexDirection: "column",
         fontFamily: "Geist Mono, monospace",
         height: "100%",
-        padding: "42px 48px",
+        justifyContent: "center",
         width: "100%",
       }}
     >
       <div
         style={{
           alignItems: "center",
-          color: "#a1a1aa",
           display: "flex",
-          fontSize: 22,
-          justifyContent: "space-between",
-          letterSpacing: "0.14em",
-          textTransform: "uppercase",
+          flexDirection: "column",
+          gap: 18,
+          maxWidth: 760,
+          padding: "32px 24px",
+          width: "100%",
         }}
       >
-        <div style={{ alignItems: "center", display: "flex", gap: 16 }}>
-          <span style={{ color: "#fafafa", display: "flex" }}>&lt;/&gt;</span>
-          <span style={{ color: "#fafafa", display: "flex" }}>devroast</span>
+        <div
+          style={{
+            alignItems: "center",
+            color: "#fafafa",
+            display: "flex",
+            fontSize: 18,
+            gap: 10,
+          }}
+        >
+          <span style={{ color: "#34d399", display: "flex" }}>&gt;</span>
+          <span style={{ display: "flex" }}>devroast</span>
         </div>
 
-        <span style={{ display: "flex" }}>public share</span>
-      </div>
-
-      <div
-        style={{
-          alignItems: "flex-end",
-          display: "flex",
-          gap: 32,
-          marginTop: 44,
-        }}
-      >
         <div
           style={{
             alignItems: "flex-end",
             display: "flex",
             gap: 12,
-            lineHeight: 0.88,
+            lineHeight: 0.82,
+            marginTop: 4,
           }}
         >
           <span
             style={{
+              color: "#f59e0b",
               display: "flex",
-              fontSize: 212,
+              fontSize: 168,
               fontWeight: 700,
-              letterSpacing: "-0.1em",
+              letterSpacing: "-0.08em",
             }}
           >
             {roast.scoreLabel}
           </span>
           <span
             style={{
-              color: "#a1a1aa",
+              color: "#64748b",
               display: "flex",
-              fontSize: 54,
-              marginBottom: 26,
+              fontSize: 52,
+              marginBottom: 18,
             }}
           >
             /10
@@ -86,74 +93,58 @@ export function RoastShareOgCard({ roast }: RoastShareOgCardProps) {
         <div
           style={{
             alignItems: "center",
-            borderBottom: "1px solid #27272a",
-            borderTop: "1px solid #27272a",
+            color: "#fb7185",
             display: "flex",
-            flex: 1,
-            justifyContent: "space-between",
-            minHeight: 84,
-            padding: "0 4px",
+            fontSize: 18,
+            gap: 8,
           }}
         >
           <span
             style={{
-              color: "#71717a",
+              color: getVerdictDotColor(roast.verdict),
               display: "flex",
-              fontSize: 18,
-              letterSpacing: "0.16em",
-              textTransform: "uppercase",
             }}
           >
-            verdict
+            •
           </span>
+          <span style={{ display: "flex" }}>{roast.verdict}</span>
+        </div>
+
+        <div
+          style={{
+            color: "#71717a",
+            display: "flex",
+            fontSize: 16,
+            gap: 8,
+          }}
+        >
+          <span
+            style={{ display: "flex" }}
+          >{`lang: ${roast.languageLabel}`}</span>
+          <span style={{ display: "flex" }}>·</span>
+          <span style={{ display: "flex" }}>{roast.lineCountLabel}</span>
+        </div>
+
+        <div
+          style={{
+            alignItems: "center",
+            display: "flex",
+            justifyContent: "center",
+            marginTop: 16,
+            textAlign: "center",
+          }}
+        >
           <span
             style={{
               display: "flex",
-              fontSize: 36,
-              textTransform: "lowercase",
+              fontSize: 28,
+              lineHeight: 1.5,
+              maxWidth: 620,
             }}
           >
-            {roast.verdict}
+            {roast.verdictQuote}
           </span>
         </div>
-      </div>
-
-      <div
-        style={{
-          color: "#a1a1aa",
-          display: "flex",
-          fontSize: 20,
-          gap: 18,
-          letterSpacing: "0.08em",
-          marginTop: 26,
-          textTransform: "uppercase",
-        }}
-      >
-        <span style={{ display: "flex" }}>{roast.languageLabel}</span>
-        <span style={{ color: "#3f3f46", display: "flex" }}>/</span>
-        <span style={{ display: "flex" }}>{roast.lineCountLabel}</span>
-      </div>
-
-      <div
-        style={{
-          alignItems: "center",
-          display: "flex",
-          flex: 1,
-          justifyContent: "center",
-          padding: "32px 72px 12px",
-          textAlign: "center",
-        }}
-      >
-        <span
-          style={{
-            display: "flex",
-            fontSize: 46,
-            lineHeight: 1.35,
-            maxWidth: 860,
-          }}
-        >
-          {roast.verdictQuote}
-        </span>
       </div>
     </div>
   );
