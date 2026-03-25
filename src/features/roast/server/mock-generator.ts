@@ -6,26 +6,38 @@ import {
   roastGenerationOutputSchema,
 } from "@/features/roast/server/contracts";
 
-function buildImprovedCode(sourceCode: string) {
-  const constified = sourceCode.replaceAll(/\bvar\b/g, "const");
+function isJavaScriptLikeLanguage(language: RoastGenerationInput["language"]) {
+  return ["javascript", "typescript", "jsx", "tsx"].includes(language);
+}
 
-  if (constified !== sourceCode) {
+function buildImprovedCode(input: RoastGenerationInput) {
+  if (!isJavaScriptLikeLanguage(input.language)) {
+    return input.sourceCode
+      .split("\n")
+      .map((line) => line.trimEnd())
+      .join("\n");
+  }
+
+  const constified = input.sourceCode.replaceAll(/\bvar\b/g, "const");
+
+  if (constified !== input.sourceCode) {
     return constified;
   }
 
-  return sourceCode
+  return input.sourceCode
     .split("\n")
     .map((line) => line.trimEnd())
     .join("\n");
 }
 
 function buildMockFindings(
-  sourceCode: string,
+  input: RoastGenerationInput,
   mode: RoastGenerationInput["mode"],
 ) {
   const findings: RoastFinding[] = [];
+  const isJavaScriptLike = isJavaScriptLikeLanguage(input.language);
 
-  if (/\bvar\b/.test(sourceCode)) {
+  if (isJavaScriptLike && /\bvar\b/.test(input.sourceCode)) {
     findings.push({
       category: "style",
       description:
@@ -35,7 +47,7 @@ function buildMockFindings(
     });
   }
 
-  if (/console\.log|print\(/.test(sourceCode)) {
+  if (isJavaScriptLike && /console\.log/.test(input.sourceCode)) {
     findings.push({
       category: "readability",
       description:
@@ -103,13 +115,16 @@ function buildMockDiffLines(sourceCode: string, improvedCode: string) {
   return lines;
 }
 
-function calculateMockScore(sourceCode: string) {
+function calculateMockScore(input: RoastGenerationInput) {
   let score = 5.8;
+  const isJavaScriptLike = isJavaScriptLikeLanguage(input.language);
 
-  if (/\bvar\b/.test(sourceCode)) score -= 1.2;
-  if (/eval\(|exec\(|document\.write/.test(sourceCode)) score -= 2.4;
-  if (/==[^=]/.test(sourceCode)) score -= 0.8;
-  if (sourceCode.length < 120) score -= 0.4;
+  if (isJavaScriptLike && /\bvar\b/.test(input.sourceCode)) score -= 1.2;
+  if (isJavaScriptLike && /eval\(|document\.write/.test(input.sourceCode)) {
+    score -= 2.4;
+  }
+  if (isJavaScriptLike && /==[^=]/.test(input.sourceCode)) score -= 0.8;
+  if (input.sourceCode.length < 120) score -= 0.4;
 
   return Math.max(1, Math.min(9.8, Number(score.toFixed(1))));
 }
@@ -152,13 +167,13 @@ function buildSummary(score: number, mode: RoastGenerationInput["mode"]) {
 
 export function generateMockRoast(input: RoastGenerationInput) {
   const parsedInput = roastGenerationInputSchema.parse(input);
-  const improvedCode = buildImprovedCode(parsedInput.sourceCode);
-  const score = calculateMockScore(parsedInput.sourceCode);
+  const improvedCode = buildImprovedCode(parsedInput);
+  const score = calculateMockScore(parsedInput);
   const verdict = resolveVerdict(score);
 
   return roastGenerationOutputSchema.parse({
     diffLines: buildMockDiffLines(parsedInput.sourceCode, improvedCode),
-    findings: buildMockFindings(parsedInput.sourceCode, parsedInput.mode),
+    findings: buildMockFindings(parsedInput, parsedInput.mode),
     improvedCode,
     score,
     summary: buildSummary(score, parsedInput.mode),

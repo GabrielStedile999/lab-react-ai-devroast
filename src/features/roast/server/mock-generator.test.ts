@@ -1,8 +1,154 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 import { roastGenerationOutputSchema } from "@/features/roast/server/contracts";
 import { generateMockRoast } from "@/features/roast/server/mock-generator";
+
+const typescriptInput = {
+  language: "typescript",
+  mode: "full_roast",
+  sourceCode: [
+    "function greet(name: string) {",
+    '  var message = "hello " + name;',
+    "  console.log(message);",
+    "  return message;",
+    "}",
+  ].join("\n"),
+} as const;
+
+test("generateMockRoast is deterministic and preserves quote and summary contracts", () => {
+  const roast = generateMockRoast(typescriptInput);
+  const repeatedRoast = generateMockRoast(typescriptInput);
+  const parsed = roastGenerationOutputSchema.parse(roast);
+
+  assert.deepEqual(repeatedRoast, roast);
+  assert.equal(parsed.score, 4.2);
+  assert.equal(parsed.verdict, "rough");
+  assert.equal(
+    parsed.verdictQuote,
+    '"there is a decent idea in here, buried under some extremely confident choices."',
+  );
+  assert.equal(
+    parsed.summary,
+    "The core idea survives, but the implementation still invites cleanup around readability, maintainability, and modern syntax choices.",
+  );
+  assert.notEqual(parsed.verdictQuote, parsed.summary);
+  assert.equal(
+    parsed.improvedCode,
+    [
+      "function greet(name: string) {",
+      '  const message = "hello " + name;',
+      "  console.log(message);",
+      "  return message;",
+      "}",
+    ].join("\n"),
+  );
+  assert.deepEqual(
+    parsed.findings.map((finding) => finding.title),
+    [
+      "legacy variable declarations",
+      "debug traces left in the code",
+      "small surface area",
+    ],
+  );
+  assert.deepEqual(parsed.diffLines, [
+    {
+      content: "function greet(name: string) {",
+      lineType: "context",
+      newLineNumber: 1,
+      oldLineNumber: 1,
+    },
+    {
+      content: '  var message = "hello " + name;',
+      lineType: "removed",
+      newLineNumber: null,
+      oldLineNumber: 2,
+    },
+    {
+      content: "  console.log(message);",
+      lineType: "removed",
+      newLineNumber: null,
+      oldLineNumber: 3,
+    },
+    {
+      content: "  return message;",
+      lineType: "removed",
+      newLineNumber: null,
+      oldLineNumber: 4,
+    },
+    {
+      content: "}",
+      lineType: "removed",
+      newLineNumber: null,
+      oldLineNumber: 5,
+    },
+    {
+      content: '  const message = "hello " + name;',
+      lineType: "added",
+      newLineNumber: 2,
+      oldLineNumber: null,
+    },
+    {
+      content: "  console.log(message);",
+      lineType: "added",
+      newLineNumber: 3,
+      oldLineNumber: null,
+    },
+    {
+      content: "  return message;",
+      lineType: "added",
+      newLineNumber: 4,
+      oldLineNumber: null,
+    },
+    {
+      content: "}",
+      lineType: "added",
+      newLineNumber: 5,
+      oldLineNumber: null,
+    },
+  ]);
+});
+
+test("generateMockRoast keeps non-JS fallbacks language-honest", () => {
+  const sourceCode = [
+    "def greet(name):",
+    '    message = "hello " + name',
+    "    print(message)",
+    "    return message",
+  ].join("\n");
+
+  const roast = generateMockRoast({
+    language: "python",
+    mode: "honest",
+    sourceCode,
+  });
+
+  const parsed = roastGenerationOutputSchema.parse(roast);
+
+  assert.equal(parsed.improvedCode, sourceCode);
+  assert.deepEqual(
+    parsed.findings.map((finding) => finding.title),
+    ["prototype-level structure", "small surface area"],
+  );
+});
+
+test("roast router maps verdict quote from the stored headline before summary", async () => {
+  const file = new URL(
+    "../../../trpc/routers/roast-reports.ts",
+    import.meta.url,
+  );
+  const source = await readFile(file, "utf8");
+
+  assert.match(
+    source,
+    /function resolveVerdictQuote\([\s\S]*if \(shortHeadline\) \{[\s\S]*if \(summary\) \{/,
+  );
+  assert.doesNotMatch(
+    source,
+    /function resolveVerdictQuote\([\s\S]*if \(summary\) \{[\s\S]*if \(shortHeadline\) \{/,
+  );
+});
 
 test("generateMockRoast returns a complete fallback payload", () => {
   const roast = generateMockRoast({

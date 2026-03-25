@@ -107,6 +107,27 @@ function mapFindingTone(severity: "critical" | "good" | "warning") {
   return severity;
 }
 
+function normalizeVerdictQuote(value: string) {
+  const trimmed = value.trim().replace(/^"+|"+$/g, "");
+
+  return `"${trimmed}"`;
+}
+
+function resolveVerdictQuote(
+  shortHeadline: string | null,
+  summary: string | null,
+) {
+  if (shortHeadline) {
+    return normalizeVerdictQuote(shortHeadline);
+  }
+
+  if (summary) {
+    return normalizeVerdictQuote(summary);
+  }
+
+  return '"this code looks like it was written during a power outage... in 2005."';
+}
+
 async function getLatestReportRecordByRouteId(routeId: string) {
   const db = invariantDb();
 
@@ -288,10 +309,10 @@ async function mapCompletedRoast(routeId: string) {
       lineCount: record.submission.lineCount,
       score: Number(record.report.score ?? 0),
       verdict: record.report.verdict ?? "needs_serious_help",
-      verdictQuote:
-        record.report.summary ??
-        record.report.shortHeadline ??
-        '"this code looks like it was written during a power outage... in 2005."',
+      verdictQuote: resolveVerdictQuote(
+        record.report.shortHeadline,
+        record.report.summary,
+      ),
     }),
     status: "completed" as const,
   };
