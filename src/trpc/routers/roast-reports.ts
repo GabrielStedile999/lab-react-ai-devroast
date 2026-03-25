@@ -1,22 +1,13 @@
-import { createHash, randomUUID } from "node:crypto";
-
-import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { invariantDb } from "@/db";
 import {
-  type ProgrammingLanguage,
-  roastDiffLines,
-  roastFindings,
-  roastReports,
-  roastSubmissions,
-} from "@/db/schema";
-import {
+  createDatabaseRoastPersistence,
+  orchestrateRoastGeneration,
   type RoastGenerationInput,
+  RoastGenerationOrchestrationError,
   resolveStoredVerdictQuote,
   roastGenerationInputSchema,
-} from "@/features/roast/server/contracts";
-import { generateMockRoast } from "@/features/roast/server/mock-generator";
+} from "@/features/roast/server";
 import {
   getLanguageFileExtension,
   resolveCodeLanguage,
@@ -78,27 +69,15 @@ const roastRouteStateSchema = z.discriminatedUnion("status", [
     routeId: z.string(),
     status: z.literal("processing"),
   }),
+  z.object({
+    routeId: z.string(),
+    status: z.literal("error"),
+  }),
 ]);
 
-const createMockRoastInputSchema = roastGenerationInputSchema;
-
-const createMockRoastOutputSchema = z.object({
+const createRoastOutputSchema = z.object({
   routeId: z.string(),
 });
-
-const PROCESSING_DELAY_MS = 1200;
-
-function countLines(value: string) {
-  return value.split("\n").length;
-}
-
-function makePublicId() {
-  return createHash("sha256").update(randomUUID()).digest("hex").slice(0, 24);
-}
-
-function makeSourceHash(value: string) {
-  return createHash("sha256").update(value).digest("hex");
-}
 
 function mapFindingTone(severity: "critical" | "good" | "warning") {
   if (severity === "good") {
@@ -108,153 +87,66 @@ function mapFindingTone(severity: "critical" | "good" | "warning") {
   return severity;
 }
 
-async function getLatestReportRecordByRouteId(routeId: string) {
-  const db = invariantDb();
+async function persistClaimedRoast(
+  claim: Awaited<
+    ReturnType<
+      ReturnType<
+        typeof createDatabaseRoastPersistence
+      >["claimPendingGeneration"]
+    >
+  >,
+) {
+  const persistence = createDatabaseRoastPersistence();
 
-  const [record] = await db
-    .select({
-      report: roastReports,
-      submission: roastSubmissions,
-    })
-    .from(roastReports)
-    .innerJoin(
-      roastSubmissions,
-      eq(roastReports.submissionId, roastSubmissions.id),
-    )
-    .where(eq(roastSubmissions.publicId, routeId))
-    .orderBy(desc(roastReports.createdAt))
-    .limit(1);
-
-  return record ?? null;
-}
-
-async function getCompletedDetails(reportId: string) {
-  const db = invariantDb();
-
-  const [findings, diffLines] = await Promise.all([
-    db
-      .select()
-      .from(roastFindings)
-      .where(eq(roastFindings.reportId, reportId))
-      .orderBy(roastFindings.orderIndex),
-    db
-      .select()
-      .from(roastDiffLines)
-      .where(eq(roastDiffLines.reportId, reportId))
-      .orderBy(roastDiffLines.orderIndex),
-  ]);
-
-  return { diffLines, findings };
-}
-
-async function finalizeReportIfReady(routeId: string) {
-  const db = invariantDb();
-  const record = await getLatestReportRecordByRouteId(routeId);
-
-  if (!record) {
-    return null;
-  }
-
-  if (record.report.status === "completed") {
-    return record;
-  }
-
-  const now = new Date();
-
-  if (record.report.status === "pending") {
-    await db
-      .update(roastReports)
-      .set({
-        startedAt: now,
-        status: "processing",
-        updatedAt: now,
-      })
-      .where(eq(roastReports.id, record.report.id));
-
-    return {
-      ...record,
-      report: {
-        ...record.report,
-        startedAt: now,
-        status: "processing",
-      },
-    };
-  }
-
-  const processingStartedAt =
-    record.report.startedAt ?? record.report.createdAt;
-  const elapsedMs = now.getTime() - processingStartedAt.getTime();
-
-  if (elapsedMs < PROCESSING_DELAY_MS) {
-    return record;
-  }
-
-  const existingDetails = await getCompletedDetails(record.report.id);
-
-  if (
-    existingDetails.findings.length === 0 &&
-    existingDetails.diffLines.length === 0
-  ) {
-    const mockRoast = generateMockRoast({
-      language: record.submission.language,
-      mode: record.submission.mode,
-      sourceCode: record.submission.sourceCode,
+  try {
+    const result = await orchestrateRoastGeneration({
+      language: claim.submission.language,
+      mode: claim.submission.mode,
+      sourceCode: claim.submission.sourceCode,
     } satisfies RoastGenerationInput);
 
-    await db.transaction(async (tx) => {
-      await tx
-        .update(roastReports)
-        .set({
-          completedAt: now,
-          improvedCode: mockRoast.improvedCode,
-          shortHeadline: mockRoast.verdictQuote.slice(1, 140),
-          score: mockRoast.score.toFixed(1),
-          status: "completed",
-          summary: mockRoast.summary,
-          updatedAt: now,
-          verdict: mockRoast.verdict,
-        })
-        .where(eq(roastReports.id, record.report.id));
+    await persistence.completeReport({
+      model: result.model,
+      provider: result.provider,
+      providerPayload: result.providerPayload,
+      reportId: claim.report.id,
+      roast: result.roast,
+    });
+  } catch (error) {
+    const fallbackFailure =
+      error instanceof RoastGenerationOrchestrationError ? error : null;
+    const errorMessage =
+      fallbackFailure?.message ??
+      (error instanceof Error ? error.message : "Roast generation failed.");
 
-      if (mockRoast.findings.length > 0) {
-        await tx.insert(roastFindings).values(
-          mockRoast.findings.map((finding, index) => ({
-            category: finding.category,
-            description: finding.description,
-            orderIndex: index,
-            reportId: record.report.id,
-            severity: finding.severity,
-            title: finding.title,
-          })),
-        );
-      }
-
-      if (mockRoast.diffLines.length > 0) {
-        await tx.insert(roastDiffLines).values(
-          mockRoast.diffLines.map((line, index) => ({
-            content: line.content,
-            lineType: line.lineType,
-            newLineNumber: line.newLineNumber,
-            oldLineNumber: line.oldLineNumber,
-            orderIndex: index,
-            reportId: record.report.id,
-          })),
-        );
-      }
+    await persistence.failReport({
+      errorMessage,
+      model: "mock-v1",
+      provider: "mock",
+      providerPayload: {
+        fallbackError: fallbackFailure?.fallbackError.message ?? errorMessage,
+        providerError: fallbackFailure?.providerError.message ?? null,
+      },
+      reportId: claim.report.id,
     });
   }
-
-  return getLatestReportRecordByRouteId(routeId);
 }
 
-async function mapCompletedRoast(routeId: string) {
-  const record = await finalizeReportIfReady(routeId);
+async function getRoastRouteState(routeId: string) {
+  const persistence = createDatabaseRoastPersistence();
+  const snapshot = await persistence.getReportByRouteId(routeId);
 
-  if (!record) {
+  if (!snapshot) {
     return null;
   }
 
-  if (record.report.status !== "completed") {
+  if (snapshot.report.status === "pending") {
+    const claim = await persistence.claimPendingGeneration(routeId);
+
+    if (claim.didClaim) {
+      void persistClaimedRoast(claim);
+    }
+
     return {
       pollAfterMs: 1000,
       routeId,
@@ -262,36 +154,50 @@ async function mapCompletedRoast(routeId: string) {
     };
   }
 
-  const extension = getLanguageFileExtension(record.submission.language);
+  if (snapshot.report.status === "processing") {
+    return {
+      pollAfterMs: 1000,
+      routeId,
+      status: "processing" as const,
+    };
+  }
+
+  if (snapshot.report.status === "failed") {
+    return {
+      routeId,
+      status: "error" as const,
+    };
+  }
+
+  const extension = getLanguageFileExtension(snapshot.submission.language);
   const codeFilename = `your_submission.${extension}`;
   const improvedCodeFilename = `improved_code.${extension}`;
-  const details = await getCompletedDetails(record.report.id);
 
   return {
     roast: roastResultSchema.parse({
-      code: record.submission.sourceCode,
+      code: snapshot.submission.sourceCode,
       codeFilename,
-      codeLanguage: resolveCodeLanguage(record.submission.language),
+      codeLanguage: resolveCodeLanguage(snapshot.submission.language),
       diffFilename: `${codeFilename} -> ${improvedCodeFilename}`,
-      diffLines: details.diffLines.map((line) => ({
+      diffLines: snapshot.details.diffLines.map((line) => ({
         code: line.content,
         id: line.id,
         variant: line.lineType,
       })),
       id: routeId,
-      issues: details.findings.map((finding) => ({
+      issues: snapshot.details.findings.map((finding) => ({
         description: finding.description,
         id: finding.id,
         title: finding.title,
         tone: mapFindingTone(finding.severity),
       })),
-      languageLabel: record.submission.language,
-      lineCount: record.submission.lineCount,
-      score: Number(record.report.score ?? 0),
-      verdict: record.report.verdict ?? "needs_serious_help",
+      languageLabel: snapshot.submission.language,
+      lineCount: snapshot.submission.lineCount,
+      score: Number(snapshot.report.score ?? 0),
+      verdict: snapshot.report.verdict ?? "needs_serious_help",
       verdictQuote: resolveStoredVerdictQuote(
-        record.report.shortHeadline,
-        record.report.summary,
+        snapshot.report.shortHeadline,
+        snapshot.report.summary,
       ),
     }),
     status: "completed" as const,
@@ -299,36 +205,13 @@ async function mapCompletedRoast(routeId: string) {
 }
 
 export const roastReportsRouter = createTRPCRouter({
-  createMockRoast: baseProcedure
-    .input(createMockRoastInputSchema)
-    .output(createMockRoastOutputSchema)
+  createRoast: baseProcedure
+    .input(roastGenerationInputSchema)
+    .output(createRoastOutputSchema)
     .mutation(async ({ input }) => {
-      const db = invariantDb();
-      const routeId = makePublicId();
+      const persistence = createDatabaseRoastPersistence();
 
-      const [submission] = await db
-        .insert(roastSubmissions)
-        .values({
-          charCount: input.sourceCode.length,
-          inputMethod: "paste",
-          language: input.language as ProgrammingLanguage,
-          lineCount: countLines(input.sourceCode),
-          mode: input.mode,
-          publicId: routeId,
-          sourceCode: input.sourceCode,
-          sourceHash: makeSourceHash(input.sourceCode),
-          visibility: "private",
-        })
-        .returning({ id: roastSubmissions.id });
-
-      await db.insert(roastReports).values({
-        model: "mock-v1",
-        provider: "mock",
-        status: "pending",
-        submissionId: submission.id,
-      });
-
-      return { routeId };
+      return persistence.createPendingReport(input);
     }),
   getByRouteId: baseProcedure
     .input(
@@ -338,6 +221,6 @@ export const roastReportsRouter = createTRPCRouter({
     )
     .output(roastRouteStateSchema.nullable())
     .query(async ({ input }) => {
-      return mapCompletedRoast(input.id);
+      return getRoastRouteState(input.id);
     }),
 });

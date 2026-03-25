@@ -45,7 +45,7 @@ export function HeroCodeInput({ children }: HeroCodeInputProps) {
     return getEditorLanguageLabel(selectedLanguage);
   }, [code, detectedLanguage, selectedLanguage]);
   const createRoast = useMutation(
-    trpc.roastReports.createMockRoast.mutationOptions(),
+    trpc.roastReports.createRoast.mutationOptions(),
   );
 
   useEffect(() => {

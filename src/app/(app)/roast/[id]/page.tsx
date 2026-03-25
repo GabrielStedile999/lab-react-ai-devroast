@@ -33,5 +33,9 @@ export default async function RoastPage({ params }: RoastPageProps) {
     );
   }
 
+  if (roastState.status === "error") {
+    return <RoastResultEmptyState routeId={roastState.routeId} />;
+  }
+
   return <RoastResultPage roast={roastState.roast} />;
 }
