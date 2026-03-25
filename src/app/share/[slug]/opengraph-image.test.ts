@@ -232,7 +232,7 @@ test("share OG route renders the core roast regions into the Takumi card", async
     assert.equal(response.options.width, 1200);
     assert.equal(response.options.height, 630);
     assert.match(text, /devroast/i);
-    assert.match(text, /72/);
+    assert.match(text, /72\s*\/\s*10/);
     assert.match(text, /solid/i);
     assert.match(text, /typescript/i);
     assert.match(text, /128 lines/i);
@@ -264,22 +264,18 @@ test("share OG route falls back to a safe minimal card for malformed share data"
   }
 });
 
-test("share OG route falls back to a safe minimal card when share data parsing blows up", async () => {
+test("share OG route keeps 404 behavior when share resolution fails", async () => {
   const { cleanup, module } = await loadOgRouteModule(
     null,
     new Error("invalid share roast"),
   );
 
   try {
-    const response = await module.default({
-      params: Promise.resolve({ slug: "share-fixed" }),
-    });
-    const text = renderNodeToText(response.element).replace(/\s+/g, " ").trim();
-
-    assert.match(text, /devroast/i);
-    assert.match(text, /share snapshot/i);
-    assert.match(text, /score unavailable/i);
-    assert.match(text, /public roast snapshot/i);
+    await assert.rejects(
+      () =>
+        module.default({ params: Promise.resolve({ slug: "share-fixed" }) }),
+      /__NEXT_NOT_FOUND__/,
+    );
   } finally {
     await cleanup();
   }

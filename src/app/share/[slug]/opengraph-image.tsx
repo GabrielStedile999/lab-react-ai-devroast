@@ -22,7 +22,6 @@ export const size = {
 };
 
 const fallbackQuote = "public roast snapshot";
-const malformedShareRoast = Symbol("malformed-share-roast");
 
 function formatScore(score: number) {
   if (!Number.isFinite(score)) {
@@ -64,18 +63,13 @@ function mapRoastToOgCard(slug: string, roast: unknown): RoastShareOgCardData {
 
 export default async function OpenGraphImage(props: ShareOgImageProps) {
   const { slug } = await props.params;
-  const roast = await resolveSharedRoastBySlug(slug).catch(
-    () => malformedShareRoast,
-  );
+  const roast = await resolveSharedRoastBySlug(slug).catch(() => null);
 
   if (!roast) {
     notFound();
   }
 
-  const card =
-    roast === malformedShareRoast
-      ? createFallbackCard(slug)
-      : mapRoastToOgCard(slug, roast);
+  const card = mapRoastToOgCard(slug, roast);
 
   return new ImageResponse(<RoastShareOgCard roast={card} />, {
     height: size.height,
