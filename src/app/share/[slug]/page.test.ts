@@ -44,7 +44,7 @@ async function loadRouteModule(roast: SharedRoastRecord | null) {
 
   const nextNavigationFile = path.join(tempDir, "next-navigation.mjs");
   const publicPageFile = path.join(tempDir, "public-page.mjs");
-  const roastServerFile = path.join(tempDir, "roast-server.mjs");
+  const shareContractFile = path.join(tempDir, "share-contract.mjs");
   const routeModuleFile = path.join(tempDir, "page.mjs");
 
   await Promise.all([
@@ -63,15 +63,15 @@ async function loadRouteModule(roast: SharedRoastRecord | null) {
       ),
     ),
     writeFile(
-      roastServerFile,
+      shareContractFile,
       [
-        "export function createRoastShareLookup() {",
-        "  return {",
-        "    async getSharedRoastBySlug(shareSlug) {",
+        "const shareCache = new Map();",
+        "export async function resolveSharedRoastBySlug(shareSlug) {",
+        "  if (!shareCache.has(shareSlug)) {",
         "      globalThis.__TEST_SHARE_ROUTE_LOOKUP__.calls.push(shareSlug);",
-        "      return globalThis.__TEST_SHARE_ROUTE_LOOKUP__.roast;",
-        "    },",
-        "  };",
+        "      shareCache.set(shareSlug, globalThis.__TEST_SHARE_ROUTE_LOOKUP__.roast);",
+        "  }",
+        "  return shareCache.get(shareSlug) ?? null;",
         "}",
       ].join("\n"),
     ),
@@ -82,7 +82,8 @@ async function loadRouteModule(roast: SharedRoastRecord | null) {
     rewriteImports(source, {
       "@/components/roast-share/public-page":
         pathToFileURL(publicPageFile).href,
-      "@/features/roast/server": pathToFileURL(roastServerFile).href,
+      "@/features/roast/share/share-contract":
+        pathToFileURL(shareContractFile).href,
       "next/navigation": pathToFileURL(nextNavigationFile).href,
     }),
     {
@@ -149,7 +150,7 @@ async function resolveRenderedPage(
 
   return {
     page,
-    rendered: page as { props: { roast: SharedRoastRecord } },
+    rendered: page as unknown as { props: { roast: SharedRoastRecord } },
   };
 }
 
@@ -217,6 +218,39 @@ test("share route metadata exposes absolute OG and Twitter images", async () => 
     assert.deepEqual(metadata.twitter?.images, [
       "https://devroast.app/share/share-fixed/opengraph-image",
     ]);
+  } finally {
+    await cleanup();
+
+    if (previousOrigin === undefined) {
+      delete process.env.NEXT_PUBLIC_APP_ORIGIN;
+    } else {
+      process.env.NEXT_PUBLIC_APP_ORIGIN = previousOrigin;
+    }
+  }
+});
+
+test("share route reuses the shared roast lookup across metadata and page rendering", async () => {
+  const previousOrigin = process.env.NEXT_PUBLIC_APP_ORIGIN;
+  process.env.NEXT_PUBLIC_APP_ORIGIN = "https://devroast.app";
+
+  const roast = {
+    description: "Small cleanup, much better posture.",
+    languageLabel: "typescript",
+    lineCount: 4,
+    score: 7.2,
+    shareSlug: "share-fixed",
+    verdict: "solid",
+    verdictQuote: '"the rewrite saved this from avoidable embarrassment."',
+  } satisfies SharedRoastRecord;
+  const { calls, cleanup, module } = await loadRouteModule(roast);
+
+  try {
+    await module.generateMetadata({
+      params: Promise.resolve({ slug: "share-fixed" }),
+    });
+    await resolveRenderedPage(module, "share-fixed");
+
+    assert.deepEqual(calls, ["share-fixed"]);
   } finally {
     await cleanup();
 

@@ -4,9 +4,9 @@ import { Suspense } from "react";
 
 import { RoastSharePublicPage } from "@/components/roast-share/public-page";
 import {
-  createRoastShareLookup,
-  type RoastShareRecord,
-} from "@/features/roast/server";
+  resolveSharedRoastBySlug,
+  type ShareRoastContract,
+} from "@/features/roast/share/share-contract";
 
 interface SharePageProps {
   params: Promise<{ slug: string }>;
@@ -26,8 +26,8 @@ function getPublicAppOrigin() {
 
 async function getSharedRoastOrNotFound(
   slug: string,
-): Promise<RoastShareRecord> {
-  const roast = await createRoastShareLookup().getSharedRoastBySlug(slug);
+): Promise<ShareRoastContract> {
+  const roast = await resolveSharedRoastBySlug(slug);
 
   if (!roast) {
     notFound();

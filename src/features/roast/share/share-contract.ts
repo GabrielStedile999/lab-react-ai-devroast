@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { z } from "zod";
 
 import {
@@ -22,6 +23,15 @@ interface ResolveSharedRoastBySlugOptions {
   lookup?: RoastShareLookup;
 }
 
+const resolveSharedRoastBySlugFromDatabase = cache(
+  async (shareSlug: string) => {
+    const record =
+      await createDatabaseRoastShareLookup().getSharedRoastBySlug(shareSlug);
+
+    return mapRoastShareRecordToContract(record);
+  },
+);
+
 export function mapRoastShareRecordToContract(
   record: RoastShareRecord | null,
 ): ShareRoastContract | null {
@@ -36,8 +46,11 @@ export async function resolveSharedRoastBySlug(
   shareSlug: string,
   options: ResolveSharedRoastBySlugOptions = {},
 ) {
-  const lookup = options.lookup ?? createDatabaseRoastShareLookup();
-  const record = await lookup.getSharedRoastBySlug(shareSlug);
+  if (!options.lookup) {
+    return resolveSharedRoastBySlugFromDatabase(shareSlug);
+  }
+
+  const record = await options.lookup.getSharedRoastBySlug(shareSlug);
 
   return mapRoastShareRecordToContract(record);
 }

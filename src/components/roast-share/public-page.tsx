@@ -1,9 +1,9 @@
 import { ScoreRing } from "@/components/analysis";
 import { Badge, Card, CardDescription, CardTitle } from "@/components/ui";
-import type { RoastShareRecord } from "@/features/roast/server";
+import type { ShareRoastContract } from "@/features/roast/share/share-contract";
 
 interface RoastSharePublicPageProps {
-  roast: RoastShareRecord;
+  roast: ShareRoastContract;
 }
 
 export function RoastSharePublicPage({ roast }: RoastSharePublicPageProps) {
