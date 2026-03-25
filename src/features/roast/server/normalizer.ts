@@ -25,42 +25,95 @@ export type RoastProviderResponse = z.infer<typeof roastProviderResponseSchema>;
 function buildDiffLines(sourceCode: string, improvedCode: string) {
   const sourceLines = sourceCode.split("\n");
   const improvedLines = improvedCode.split("\n");
-  const diffLines: RoastDiffLine[] = [];
+  const lcsLengths = Array.from({ length: sourceLines.length + 1 }, () =>
+    Array.from<number>({ length: improvedLines.length + 1 }).fill(0),
+  );
 
-  let sharedPrefixLength = 0;
-
-  while (
-    sharedPrefixLength < sourceLines.length &&
-    sharedPrefixLength < improvedLines.length &&
-    sourceLines[sharedPrefixLength] === improvedLines[sharedPrefixLength]
+  for (
+    let sourceIndex = sourceLines.length - 1;
+    sourceIndex >= 0;
+    sourceIndex--
   ) {
-    diffLines.push({
-      content: sourceLines[sharedPrefixLength],
-      lineType: "context",
-      newLineNumber: sharedPrefixLength + 1,
-      oldLineNumber: sharedPrefixLength + 1,
-    });
+    for (
+      let improvedIndex = improvedLines.length - 1;
+      improvedIndex >= 0;
+      improvedIndex--
+    ) {
+      if (sourceLines[sourceIndex] === improvedLines[improvedIndex]) {
+        lcsLengths[sourceIndex][improvedIndex] =
+          lcsLengths[sourceIndex + 1][improvedIndex + 1] + 1;
+        continue;
+      }
 
-    sharedPrefixLength += 1;
+      lcsLengths[sourceIndex][improvedIndex] = Math.max(
+        lcsLengths[sourceIndex + 1][improvedIndex],
+        lcsLengths[sourceIndex][improvedIndex + 1],
+      );
+    }
   }
 
-  sourceLines.slice(sharedPrefixLength).forEach((line, index) => {
-    diffLines.push({
-      content: line,
-      lineType: "removed",
-      newLineNumber: null,
-      oldLineNumber: sharedPrefixLength + index + 1,
-    });
-  });
+  const diffLines: RoastDiffLine[] = [];
+  let sourceIndex = 0;
+  let improvedIndex = 0;
 
-  improvedLines.slice(sharedPrefixLength).forEach((line, index) => {
+  while (
+    sourceIndex < sourceLines.length &&
+    improvedIndex < improvedLines.length
+  ) {
+    if (sourceLines[sourceIndex] === improvedLines[improvedIndex]) {
+      diffLines.push({
+        content: sourceLines[sourceIndex],
+        lineType: "context",
+        newLineNumber: improvedIndex + 1,
+        oldLineNumber: sourceIndex + 1,
+      });
+      sourceIndex += 1;
+      improvedIndex += 1;
+      continue;
+    }
+
+    if (
+      lcsLengths[sourceIndex + 1][improvedIndex] >=
+      lcsLengths[sourceIndex][improvedIndex + 1]
+    ) {
+      diffLines.push({
+        content: sourceLines[sourceIndex],
+        lineType: "removed",
+        newLineNumber: null,
+        oldLineNumber: sourceIndex + 1,
+      });
+      sourceIndex += 1;
+      continue;
+    }
+
     diffLines.push({
-      content: line,
+      content: improvedLines[improvedIndex],
       lineType: "added",
-      newLineNumber: sharedPrefixLength + index + 1,
+      newLineNumber: improvedIndex + 1,
       oldLineNumber: null,
     });
-  });
+    improvedIndex += 1;
+  }
+
+  while (sourceIndex < sourceLines.length) {
+    diffLines.push({
+      content: sourceLines[sourceIndex],
+      lineType: "removed",
+      newLineNumber: null,
+      oldLineNumber: sourceIndex + 1,
+    });
+    sourceIndex += 1;
+  }
+
+  while (improvedIndex < improvedLines.length) {
+    diffLines.push({
+      content: improvedLines[improvedIndex],
+      lineType: "added",
+      newLineNumber: improvedIndex + 1,
+      oldLineNumber: null,
+    });
+    improvedIndex += 1;
+  }
 
   return diffLines;
 }

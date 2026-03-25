@@ -127,18 +127,6 @@ test("normalizeProviderRoast builds diff lines from provider output and the orig
       oldLineNumber: 3,
     },
     {
-      content: "  return message;",
-      lineType: "removed",
-      newLineNumber: null,
-      oldLineNumber: 4,
-    },
-    {
-      content: "}",
-      lineType: "removed",
-      newLineNumber: null,
-      oldLineNumber: 5,
-    },
-    {
       content: '  const message = "hello " + name;',
       lineType: "added",
       newLineNumber: 2,
@@ -146,15 +134,15 @@ test("normalizeProviderRoast builds diff lines from provider output and the orig
     },
     {
       content: "  return message;",
-      lineType: "added",
+      lineType: "context",
       newLineNumber: 3,
-      oldLineNumber: null,
+      oldLineNumber: 4,
     },
     {
       content: "}",
-      lineType: "added",
+      lineType: "context",
       newLineNumber: 4,
-      oldLineNumber: null,
+      oldLineNumber: 5,
     },
   ]);
 });
