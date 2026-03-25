@@ -18,9 +18,10 @@ import {
   roastReports,
   roastSubmissions,
 } from "@/db/schema";
-import type {
-  RoastGenerationInput,
-  RoastGenerationOutput,
+import {
+  type RoastGenerationInput,
+  type RoastGenerationOutput,
+  resolveStoredVerdictQuote,
 } from "@/features/roast/server/contracts";
 
 interface RoastPersistenceOptions {
@@ -47,6 +48,20 @@ export interface PendingGenerationClaim extends RoastReportSnapshot {
   didClaim: boolean;
 }
 
+export interface RoastShareRecord {
+  description: string;
+  languageLabel: string;
+  lineCount: number;
+  score: number;
+  shareSlug: string;
+  verdict: string;
+  verdictQuote: string;
+}
+
+export interface RoastShareLookup {
+  getSharedRoastBySlug(shareSlug: string): Promise<RoastShareRecord | null>;
+}
+
 interface CompleteReportArgs {
   model: string | null;
   provider: LlmProvider;
@@ -71,7 +86,34 @@ interface RoastPersistence {
   ): Promise<{ routeId: string }>;
   failReport(args: FailReportArgs): Promise<void>;
   getReportByRouteId(routeId: string): Promise<RoastReportSnapshot | null>;
-  getReportByShareSlug(shareSlug: string): Promise<RoastReportSnapshot | null>;
+}
+
+function mapSnapshotToShareRecord(
+  snapshot: RoastReportSnapshot | null,
+): RoastShareRecord | null {
+  if (!snapshot) {
+    return null;
+  }
+
+  if (snapshot.report.status !== "completed" || !snapshot.report.shareSlug) {
+    return null;
+  }
+
+  return {
+    description:
+      snapshot.report.summary?.trim() ||
+      snapshot.report.shortHeadline?.trim() ||
+      "",
+    languageLabel: snapshot.submission.language,
+    lineCount: snapshot.submission.lineCount,
+    score: Number(snapshot.report.score ?? 0),
+    shareSlug: snapshot.report.shareSlug,
+    verdict: snapshot.report.verdict ?? "needs_serious_help",
+    verdictQuote: resolveStoredVerdictQuote(
+      snapshot.report.shortHeadline,
+      snapshot.report.summary,
+    ),
+  };
 }
 
 function countLines(value: string) {
@@ -261,28 +303,6 @@ function createMemoryRoastPersistence(
     } satisfies RoastReportSnapshot;
   }
 
-  async function getReportByShareSlug(shareSlug: string) {
-    for (const report of reports.values()) {
-      if (report.shareSlug !== shareSlug) {
-        continue;
-      }
-
-      const submission = submissions.get(report.submissionId);
-
-      if (!submission) {
-        return null;
-      }
-
-      return {
-        details: cloneJsonValue(details.get(report.id) ?? buildEmptyDetails()),
-        report: cloneJsonValue(report),
-        submission: cloneJsonValue(submission),
-      } satisfies RoastReportSnapshot;
-    }
-
-    return null;
-  }
-
   return {
     async claimPendingGeneration(routeId) {
       const snapshot = await getReportByRouteId(routeId);
@@ -399,7 +419,6 @@ function createMemoryRoastPersistence(
       });
     },
     getReportByRouteId,
-    getReportByShareSlug,
   } satisfies RoastPersistence;
 }
 
@@ -693,7 +712,16 @@ export function createDatabaseRoastPersistence(
         submission: record.submission,
       } satisfies RoastReportSnapshot;
     },
-    async getReportByShareSlug(shareSlug) {
+  } satisfies RoastPersistence;
+}
+
+export function createDatabaseRoastShareLookup(
+  options: RoastPersistenceOptions = {},
+): RoastShareLookup {
+  const db = options.database ?? invariantDb();
+
+  return {
+    async getSharedRoastBySlug(shareSlug) {
       const [record] = await db
         .select({
           report: roastReports,
@@ -711,13 +739,17 @@ export function createDatabaseRoastPersistence(
         return null;
       }
 
-      return {
+      return mapSnapshotToShareRecord({
         details: await getDatabaseReportDetails(db, record.report.id),
         report: record.report,
         submission: record.submission,
-      } satisfies RoastReportSnapshot;
+      });
     },
-  } satisfies RoastPersistence;
+  } satisfies RoastShareLookup;
+}
+
+export function createRoastShareLookup(options: RoastPersistenceOptions = {}) {
+  return createDatabaseRoastShareLookup(options);
 }
 
 export function createRoastPersistence(options: RoastPersistenceOptions = {}) {

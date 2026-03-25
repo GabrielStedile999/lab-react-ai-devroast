@@ -122,7 +122,6 @@ test("roastReports.createRoast returns the pending route id", async () => {
     },
     failReport: async () => undefined,
     getReportByRouteId: async () => null,
-    getReportByShareSlug: async () => null,
   };
   const caller = createRoastReportsRouter({ persistence }).createCaller({});
 
@@ -155,7 +154,6 @@ test("roastReports.getByRouteId exposes processing as a public route state", asy
     createPendingReport: async () => ({ routeId: "route-fixed" }),
     failReport: async () => undefined,
     getReportByRouteId: async () => createSnapshot("processing"),
-    getReportByShareSlug: async () => null,
   };
   const caller = createRoastReportsRouter({ persistence }).createCaller({});
 
@@ -176,7 +174,6 @@ test("roastReports.getByRouteId returns null when no report exists", async () =>
     createPendingReport: async () => ({ routeId: "route-fixed" }),
     failReport: async () => undefined,
     getReportByRouteId: async () => null,
-    getReportByShareSlug: async () => null,
   };
   const caller = createRoastReportsRouter({ persistence }).createCaller({});
 
@@ -239,7 +236,6 @@ test("roastReports.getByRouteId exposes completed roast payload as a public rout
     createPendingReport: async () => ({ routeId: "route-fixed" }),
     failReport: async () => undefined,
     getReportByRouteId: async () => completedSnapshot,
-    getReportByShareSlug: async () => null,
   };
   const caller = createRoastReportsRouter({
     orchestrateRoast: async () =>
@@ -308,7 +304,6 @@ test("roastReports.getByRouteId exposes the persisted error message as a public 
     createPendingReport: async () => ({ routeId: "route-fixed" }),
     failReport: async () => undefined,
     getReportByRouteId: async () => failedSnapshot,
-    getReportByShareSlug: async () => null,
   };
   const caller = createRoastReportsRouter({
     orchestrateRoast: async () => {
