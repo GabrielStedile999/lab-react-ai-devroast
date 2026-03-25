@@ -29,6 +29,7 @@ declare global {
     | {
         calls: string[];
         errorKind: "malformed" | "unexpected" | null;
+        fetchCalls: string[];
         roast: unknown;
       }
     | undefined;
@@ -80,8 +81,44 @@ async function loadOgRouteModule(
   globalThis.__TEST_SHARE_OG_LOOKUP__ = {
     calls: [],
     errorKind,
+    fetchCalls: [],
     roast,
   };
+
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = String(input);
+    globalThis.__TEST_SHARE_OG_LOOKUP__?.fetchCalls.push(url);
+
+    if (url.includes("JetBrains+Mono")) {
+      return {
+        ok: true,
+        text: async () =>
+          [
+            "@font-face {",
+            "  src: url(https://fonts.example.test/jetbrains-mono-500.woff2) format('woff2');",
+            "}",
+          ].join("\n"),
+      } as Response;
+    }
+
+    if (url.includes("IBM+Plex+Mono")) {
+      return {
+        ok: true,
+        text: async () =>
+          [
+            "@font-face {",
+            "  src: url(https://fonts.example.test/ibm-plex-mono-400.woff2) format('woff2');",
+            "}",
+          ].join("\n"),
+      } as Response;
+    }
+
+    return {
+      arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+      ok: true,
+      text: async () => "",
+    } as Response;
+  }) as typeof fetch;
 
   const nextNavigationFile = path.join(tempDir, "next-navigation.mjs");
   const shareContractFile = path.join(tempDir, "share-contract.mjs");
@@ -183,6 +220,7 @@ async function loadOgRouteModule(
 
   return {
     calls: globalThis.__TEST_SHARE_OG_LOOKUP__.calls,
+    fetchCalls: globalThis.__TEST_SHARE_OG_LOOKUP__.fetchCalls,
     cleanup: async () => {
       delete globalThis.__TEST_SHARE_OG_LOOKUP__;
       await rm(tempDir, { force: true, recursive: true });
@@ -190,7 +228,11 @@ async function loadOgRouteModule(
     module: module as {
       default: (props: { params: Promise<{ slug: string }> }) => Promise<{
         element: unknown;
-        options: { height: number; width: number };
+        options: {
+          fonts?: Array<{ data: ArrayBuffer; name: string; weight: number }>;
+          height: number;
+          width: number;
+        };
       }>;
     },
   };
@@ -228,7 +270,7 @@ test("share OG route renders the core roast regions into the Takumi card", async
     verdict: "solid",
     verdictQuote: '"the rewrite saved this from avoidable embarrassment."',
   } satisfies SharedRoastRecord;
-  const { cleanup, module } = await loadOgRouteModule(roast);
+  const { cleanup, fetchCalls, module } = await loadOgRouteModule(roast);
 
   try {
     const response = await module.default({
@@ -238,6 +280,28 @@ test("share OG route renders the core roast regions into the Takumi card", async
 
     assert.equal(response.options.width, 1200);
     assert.equal(response.options.height, 630);
+    assert.deepEqual(
+      response.options.fonts?.map((font) => ({
+        name: font.name,
+        size: font.data.byteLength,
+        weight: font.weight,
+      })),
+      [
+        { name: "JetBrains Mono", size: 3, weight: 500 },
+        { name: "IBM Plex Mono", size: 3, weight: 400 },
+      ],
+    );
+    assert.equal(fetchCalls.length, 4);
+    assert.ok(
+      fetchCalls.some((call) => /family=JetBrains\+Mono:wght@500/.test(call)),
+    );
+    assert.ok(
+      fetchCalls.some((call) => /jetbrains-mono-500\.woff2/.test(call)),
+    );
+    assert.ok(
+      fetchCalls.some((call) => /family=IBM\+Plex\+Mono:wght@400/.test(call)),
+    );
+    assert.ok(fetchCalls.some((call) => /ibm-plex-mono-400\.woff2/.test(call)));
     assert.match(text, /devroast/i);
     assert.match(text, /72\s*\/\s*10/);
     assert.match(text, /solid/i);
@@ -250,6 +314,14 @@ test("share OG route renders the core roast regions into the Takumi card", async
   } finally {
     await cleanup();
   }
+});
+
+test("share OG card uses the registered mono family names instead of runtime fallback fonts", async () => {
+  const source = await readFile(cardFile, "utf8");
+
+  assert.match(source, /display: "JetBrains Mono"/);
+  assert.match(source, /body: "IBM Plex Mono"/);
+  assert.doesNotMatch(source, /Geist Mono/);
 });
 
 test("share OG route falls back to a safe minimal card for malformed share data", async () => {

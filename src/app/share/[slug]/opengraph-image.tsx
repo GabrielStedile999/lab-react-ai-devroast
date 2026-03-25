@@ -1,9 +1,11 @@
 import ImageResponse from "@takumi-rs/image-response";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 
 import {
   RoastShareOgCard,
   type RoastShareOgCardData,
+  roastShareOgFontFamilies,
 } from "@/components/roast-share/og-card";
 import {
   resolveSharedRoastBySlug,
@@ -24,6 +26,25 @@ export const size = {
 };
 
 const fallbackQuote = "public roast snapshot";
+const fontRequestHeaders = {
+  "User-Agent":
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+};
+
+const roastShareOgFonts = [
+  {
+    cssUrl:
+      "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500&display=swap",
+    name: roastShareOgFontFamilies.display,
+    weight: 500,
+  },
+  {
+    cssUrl:
+      "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400&display=swap",
+    name: roastShareOgFontFamilies.body,
+    weight: 400,
+  },
+] as const;
 
 function formatScore(score: number) {
   if (!Number.isFinite(score)) {
@@ -63,8 +84,48 @@ function mapRoastToOgCard(slug: string, roast: unknown): RoastShareOgCardData {
   };
 }
 
+function extractFontFileUrl(css: string) {
+  const match = css.match(/src: url\(([^)]+)\) format\(['"]woff2['"]\)/);
+
+  if (!match?.[1]) {
+    throw new Error("Unable to resolve Takumi font asset URL.");
+  }
+
+  return match[1];
+}
+
+const loadRoastShareOgFonts = cache(async () => {
+  return Promise.all(
+    roastShareOgFonts.map(async (font) => {
+      const cssResponse = await fetch(font.cssUrl, {
+        headers: fontRequestHeaders,
+      });
+
+      if (!cssResponse.ok) {
+        throw new Error(`Unable to load Takumi font CSS for ${font.name}.`);
+      }
+
+      const fontFileUrl = extractFontFileUrl(await cssResponse.text());
+      const fontResponse = await fetch(fontFileUrl, {
+        headers: fontRequestHeaders,
+      });
+
+      if (!fontResponse.ok) {
+        throw new Error(`Unable to load Takumi font file for ${font.name}.`);
+      }
+
+      return {
+        data: await fontResponse.arrayBuffer(),
+        name: font.name,
+        weight: font.weight,
+      };
+    }),
+  );
+});
+
 export default async function OpenGraphImage(props: ShareOgImageProps) {
   const { slug } = await props.params;
+  const fonts = await loadRoastShareOgFonts();
   let roast: ShareRoastContract | null;
 
   try {
@@ -74,6 +135,7 @@ export default async function OpenGraphImage(props: ShareOgImageProps) {
       const fallbackCard = createFallbackCard(slug);
 
       return new ImageResponse(<RoastShareOgCard roast={fallbackCard} />, {
+        fonts,
         height: size.height,
         width: size.width,
       });
@@ -89,6 +151,7 @@ export default async function OpenGraphImage(props: ShareOgImageProps) {
   const card = mapRoastToOgCard(slug, roast);
 
   return new ImageResponse(<RoastShareOgCard roast={card} />, {
+    fonts,
     height: size.height,
     width: size.width,
   });

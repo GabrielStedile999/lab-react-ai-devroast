@@ -8,6 +8,11 @@ export interface RoastShareOgCardData {
   verdictQuote: string;
 }
 
+export const roastShareOgFontFamilies = {
+  body: "IBM Plex Mono",
+  display: "JetBrains Mono",
+} as const;
+
 interface RoastShareOgCardProps {
   roast: RoastShareOgCardData;
 }
@@ -28,7 +33,7 @@ export function RoastShareOgCard({ roast }: RoastShareOgCardProps) {
         background: "#09090b",
         color: "#fafafa",
         display: "flex",
-        fontFamily: "Geist Mono, monospace",
+        fontFamily: roastShareOgFontFamilies.body,
         height: "100%",
         justifyContent: "center",
         width: "100%",
@@ -50,6 +55,7 @@ export function RoastShareOgCard({ roast }: RoastShareOgCardProps) {
             alignItems: "center",
             color: "#fafafa",
             display: "flex",
+            fontFamily: roastShareOgFontFamilies.display,
             fontSize: 18,
             gap: 10,
           }}
@@ -71,6 +77,7 @@ export function RoastShareOgCard({ roast }: RoastShareOgCardProps) {
             style={{
               color: "#f59e0b",
               display: "flex",
+              fontFamily: roastShareOgFontFamilies.display,
               fontSize: 168,
               fontWeight: 700,
               letterSpacing: "-0.08em",
@@ -82,6 +89,7 @@ export function RoastShareOgCard({ roast }: RoastShareOgCardProps) {
             style={{
               color: "#64748b",
               display: "flex",
+              fontFamily: roastShareOgFontFamilies.display,
               fontSize: 52,
               marginBottom: 18,
             }}
@@ -95,6 +103,7 @@ export function RoastShareOgCard({ roast }: RoastShareOgCardProps) {
             alignItems: "center",
             color: "#fb7185",
             display: "flex",
+            fontFamily: roastShareOgFontFamilies.display,
             fontSize: 18,
             gap: 8,
           }}
@@ -114,6 +123,7 @@ export function RoastShareOgCard({ roast }: RoastShareOgCardProps) {
           style={{
             color: "#71717a",
             display: "flex",
+            fontFamily: roastShareOgFontFamilies.display,
             fontSize: 16,
             gap: 8,
           }}
@@ -137,6 +147,7 @@ export function RoastShareOgCard({ roast }: RoastShareOgCardProps) {
           <span
             style={{
               display: "flex",
+              fontFamily: roastShareOgFontFamilies.body,
               fontSize: 28,
               lineHeight: 1.5,
               maxWidth: 620,
