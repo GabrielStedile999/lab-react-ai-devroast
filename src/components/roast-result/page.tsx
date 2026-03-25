@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Suspense } from "react";
 
 import { ScoreRing } from "@/components/analysis";
@@ -54,12 +53,12 @@ export async function RoastResultPage({ roast }: RoastResultPageProps) {
             </div>
 
             <div>
-              <Link
-                className="inline-flex items-center justify-center gap-2 whitespace-nowrap border border-[#2A2A2A] bg-transparent px-4 py-2 text-xs font-normal text-[#FAFAFA] transition-colors duration-150 ease-out hover:bg-white/[0.04] [font-family:var(--font-jetbrains-mono)]"
-                href={`/roast/${roast.id}`}
+              <span
+                aria-disabled={true}
+                className="inline-flex cursor-not-allowed items-center justify-center gap-2 whitespace-nowrap border border-[#2A2A2A] bg-transparent px-4 py-2 text-xs font-normal text-[#6B7280] opacity-70 [font-family:var(--font-jetbrains-mono)]"
               >
                 $ share_roast
-              </Link>
+              </span>
             </div>
           </div>
         </section>

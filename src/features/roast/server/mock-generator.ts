@@ -84,31 +84,60 @@ function buildMockDiffLines(sourceCode: string, improvedCode: string) {
   const sourceLines = sourceCode.split("\n");
   const improvedLines = improvedCode.split("\n");
   const lines: RoastDiffLine[] = [];
+  let startIndex = 0;
+  let sourceEndIndex = sourceLines.length - 1;
+  let improvedEndIndex = improvedLines.length - 1;
 
-  if (sourceLines[0]) {
+  while (
+    startIndex <= sourceEndIndex &&
+    startIndex <= improvedEndIndex &&
+    sourceLines[startIndex] === improvedLines[startIndex]
+  ) {
     lines.push({
-      content: sourceLines[0],
+      content: sourceLines[startIndex],
       lineType: "context",
-      newLineNumber: 1,
-      oldLineNumber: 1,
+      newLineNumber: startIndex + 1,
+      oldLineNumber: startIndex + 1,
     });
+
+    startIndex += 1;
   }
 
-  sourceLines.slice(1).forEach((line, index) => {
+  while (
+    sourceEndIndex >= startIndex &&
+    improvedEndIndex >= startIndex &&
+    sourceLines[sourceEndIndex] === improvedLines[improvedEndIndex]
+  ) {
+    sourceEndIndex -= 1;
+    improvedEndIndex -= 1;
+  }
+
+  sourceLines.slice(startIndex, sourceEndIndex + 1).forEach((line, index) => {
     lines.push({
       content: line,
       lineType: "removed",
       newLineNumber: null,
-      oldLineNumber: index + 2,
+      oldLineNumber: startIndex + index + 1,
     });
   });
 
-  improvedLines.slice(1).forEach((line, index) => {
+  improvedLines
+    .slice(startIndex, improvedEndIndex + 1)
+    .forEach((line, index) => {
+      lines.push({
+        content: line,
+        lineType: "added",
+        newLineNumber: startIndex + index + 1,
+        oldLineNumber: null,
+      });
+    });
+
+  sourceLines.slice(sourceEndIndex + 1).forEach((line, index) => {
     lines.push({
       content: line,
-      lineType: "added",
-      newLineNumber: index + 2,
-      oldLineNumber: null,
+      lineType: "context",
+      newLineNumber: sourceEndIndex + index + 2,
+      oldLineNumber: sourceEndIndex + index + 2,
     });
   });
 

@@ -68,24 +68,6 @@ test("generateMockRoast is deterministic and preserves quote and summary contrac
       oldLineNumber: 2,
     },
     {
-      content: "  console.log(message);",
-      lineType: "removed",
-      newLineNumber: null,
-      oldLineNumber: 3,
-    },
-    {
-      content: "  return message;",
-      lineType: "removed",
-      newLineNumber: null,
-      oldLineNumber: 4,
-    },
-    {
-      content: "}",
-      lineType: "removed",
-      newLineNumber: null,
-      oldLineNumber: 5,
-    },
-    {
       content: '  const message = "hello " + name;',
       lineType: "added",
       newLineNumber: 2,
@@ -93,21 +75,21 @@ test("generateMockRoast is deterministic and preserves quote and summary contrac
     },
     {
       content: "  console.log(message);",
-      lineType: "added",
+      lineType: "context",
       newLineNumber: 3,
-      oldLineNumber: null,
+      oldLineNumber: 3,
     },
     {
       content: "  return message;",
-      lineType: "added",
+      lineType: "context",
       newLineNumber: 4,
-      oldLineNumber: null,
+      oldLineNumber: 4,
     },
     {
       content: "}",
-      lineType: "added",
+      lineType: "context",
       newLineNumber: 5,
-      oldLineNumber: null,
+      oldLineNumber: 5,
     },
   ]);
 });
@@ -133,6 +115,38 @@ test("generateMockRoast keeps non-JS fallbacks language-honest", () => {
     parsed.findings.map((finding) => finding.title),
     ["prototype-level structure", "small surface area"],
   );
+});
+
+test("generateMockRoast does not force the first line to context when fallback changes it", () => {
+  const roast = generateMockRoast({
+    language: "python",
+    mode: "honest",
+    sourceCode: ["SELECT  1  ", "FROM dual"].join("\n"),
+  });
+
+  const parsed = roastGenerationOutputSchema.parse(roast);
+
+  assert.equal(parsed.improvedCode, ["SELECT  1", "FROM dual"].join("\n"));
+  assert.deepEqual(parsed.diffLines, [
+    {
+      content: "SELECT  1  ",
+      lineType: "removed",
+      newLineNumber: null,
+      oldLineNumber: 1,
+    },
+    {
+      content: "SELECT  1",
+      lineType: "added",
+      newLineNumber: 1,
+      oldLineNumber: null,
+    },
+    {
+      content: "FROM dual",
+      lineType: "context",
+      newLineNumber: 2,
+      oldLineNumber: 2,
+    },
+  ]);
 });
 
 test("resolveStoredVerdictQuote prefers the stored headline and preserves quote formatting", () => {
