@@ -5,6 +5,7 @@ import type { invariantDb } from "@/db";
 
 import {
   createDatabaseRoastPersistence,
+  createDatabaseRoastShareLookup,
   createRoastPersistence,
 } from "./persistence";
 
@@ -598,4 +599,68 @@ test("createDatabaseRoastPersistence lazily backfills missing share slugs for co
 
   assert.equal(updatedShareSlug, "backfilled-share-slug");
   assert.equal(snapshot?.report.shareSlug, "backfilled-share-slug");
+});
+
+test("createDatabaseRoastShareLookup selects only public share fields", async () => {
+  let selectedFields: Record<string, unknown> | null = null;
+
+  const fakeDatabase = {
+    select(fields: Record<string, unknown>) {
+      selectedFields = fields;
+
+      return {
+        from() {
+          return {
+            innerJoin() {
+              return {
+                where() {
+                  return {
+                    limit() {
+                      return [
+                        {
+                          description: completedRoast.summary,
+                          languageLabel: "typescript",
+                          lineCount: 3,
+                          score: "6.4",
+                          shareSlug: "share-fixed",
+                          shortHeadline:
+                            "not a disaster, just a draft that escaped early.",
+                          verdict: completedRoast.verdict,
+                        },
+                      ];
+                    },
+                  };
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+  };
+
+  const lookup = createDatabaseRoastShareLookup({
+    database: fakeDatabase as unknown as ReturnType<typeof invariantDb>,
+  });
+
+  const record = await lookup.getSharedRoastBySlug("share-fixed");
+
+  assert.deepEqual(Object.keys(selectedFields ?? {}).sort(), [
+    "description",
+    "languageLabel",
+    "lineCount",
+    "score",
+    "shareSlug",
+    "shortHeadline",
+    "verdict",
+  ]);
+  assert.deepEqual(record, {
+    description: completedRoast.summary,
+    languageLabel: "typescript",
+    lineCount: 3,
+    score: 6.4,
+    shareSlug: "share-fixed",
+    verdict: completedRoast.verdict,
+    verdictQuote: '"not a disaster, just a draft that escaped early."',
+  });
 });

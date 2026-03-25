@@ -88,31 +88,31 @@ interface RoastPersistence {
   getReportByRouteId(routeId: string): Promise<RoastReportSnapshot | null>;
 }
 
-function mapSnapshotToShareRecord(
-  snapshot: RoastReportSnapshot | null,
-): RoastShareRecord | null {
-  if (!snapshot) {
-    return null;
-  }
+interface RoastShareLookupRow {
+  description: string | null;
+  languageLabel: string;
+  lineCount: number;
+  score: string | null;
+  shareSlug: string | null;
+  shortHeadline: string | null;
+  verdict: string | null;
+}
 
-  if (snapshot.report.status !== "completed" || !snapshot.report.shareSlug) {
+function mapShareLookupRowToRecord(
+  row: RoastShareLookupRow | null,
+): RoastShareRecord | null {
+  if (!row?.shareSlug) {
     return null;
   }
 
   return {
-    description:
-      snapshot.report.summary?.trim() ||
-      snapshot.report.shortHeadline?.trim() ||
-      "",
-    languageLabel: snapshot.submission.language,
-    lineCount: snapshot.submission.lineCount,
-    score: Number(snapshot.report.score ?? 0),
-    shareSlug: snapshot.report.shareSlug,
-    verdict: snapshot.report.verdict ?? "needs_serious_help",
-    verdictQuote: resolveStoredVerdictQuote(
-      snapshot.report.shortHeadline,
-      snapshot.report.summary,
-    ),
+    description: row.description?.trim() || row.shortHeadline?.trim() || "",
+    languageLabel: row.languageLabel,
+    lineCount: row.lineCount,
+    score: Number(row.score ?? 0),
+    shareSlug: row.shareSlug,
+    verdict: row.verdict ?? "needs_serious_help",
+    verdictQuote: resolveStoredVerdictQuote(row.shortHeadline, row.description),
   };
 }
 
@@ -724,26 +724,28 @@ export function createDatabaseRoastShareLookup(
     async getSharedRoastBySlug(shareSlug) {
       const [record] = await db
         .select({
-          report: roastReports,
-          submission: roastSubmissions,
+          description: roastReports.summary,
+          languageLabel: roastSubmissions.language,
+          lineCount: roastSubmissions.lineCount,
+          score: roastReports.score,
+          shareSlug: roastReports.shareSlug,
+          shortHeadline: roastReports.shortHeadline,
+          verdict: roastReports.verdict,
         })
         .from(roastReports)
         .innerJoin(
           roastSubmissions,
           eq(roastReports.submissionId, roastSubmissions.id),
         )
-        .where(eq(roastReports.shareSlug, shareSlug))
+        .where(
+          and(
+            eq(roastReports.shareSlug, shareSlug),
+            eq(roastReports.status, "completed"),
+          ),
+        )
         .limit(1);
 
-      if (!record) {
-        return null;
-      }
-
-      return mapSnapshotToShareRecord({
-        details: await getDatabaseReportDetails(db, record.report.id),
-        report: record.report,
-        submission: record.submission,
-      });
+      return mapShareLookupRowToRecord(record ?? null);
     },
   } satisfies RoastShareLookup;
 }
