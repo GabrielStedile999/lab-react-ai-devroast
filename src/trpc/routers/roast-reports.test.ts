@@ -217,8 +217,36 @@ test("resolveRoastRouteState returns completed immediately when the current requ
     persistence,
   });
 
-  assert.equal(state?.status, "completed");
-  assert.equal(state?.roast.id, "route-fixed");
+  assert.deepEqual(state, {
+    roast: {
+      code: submission.sourceCode,
+      codeFilename: "your_submission.ts",
+      codeLanguage: "typescript",
+      diffFilename: "your_submission.ts -> improved_code.ts",
+      diffLines: [
+        {
+          code: "function greet(name: string) {",
+          id: "diff-1",
+          variant: "context",
+        },
+      ],
+      id: "route-fixed",
+      issues: [
+        {
+          description: "Use const.",
+          id: "finding-1",
+          title: "modern declarations",
+          tone: "warning",
+        },
+      ],
+      languageLabel: "typescript",
+      lineCount: 4,
+      score: 7.2,
+      verdict: "solid",
+      verdictQuote: '"the rewrite saved this from avoidable embarrassment."',
+    },
+    status: "completed",
+  });
   assert.equal(completedArgs !== undefined, true);
 });
 
