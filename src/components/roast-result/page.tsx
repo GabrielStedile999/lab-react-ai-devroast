@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 
 import { ScoreRing } from "@/components/analysis";
+import { ShareRoastAction } from "@/components/roast-result/share-roast-action";
 import {
   Badge,
   Card,
@@ -52,14 +53,7 @@ export async function RoastResultPage({ roast }: RoastResultPageProps) {
               <span>{`${roast.lineCount} lines`}</span>
             </div>
 
-            <div>
-              <span
-                aria-disabled={true}
-                className="inline-flex cursor-not-allowed items-center justify-center gap-2 whitespace-nowrap border border-[#2A2A2A] bg-transparent px-4 py-2 text-xs font-normal text-[#6B7280] opacity-70 [font-family:var(--font-jetbrains-mono)]"
-              >
-                $ share_roast
-              </span>
-            </div>
+            <ShareRoastAction shareSlug={roast.shareSlug} />
           </div>
         </section>
 

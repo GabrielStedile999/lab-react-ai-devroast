@@ -58,6 +58,7 @@ const roastResultSchema = z.object({
   languageLabel: z.string(),
   lineCount: z.number(),
   score: z.number(),
+  shareSlug: z.string().min(1),
   verdict: z.string(),
   verdictQuote: z.string(),
 });
@@ -229,6 +230,7 @@ export async function resolveRoastRouteState(
       languageLabel: snapshot.submission.language,
       lineCount: snapshot.submission.lineCount,
       score: Number(snapshot.report.score ?? 0),
+      shareSlug: snapshot.report.shareSlug,
       verdict: snapshot.report.verdict ?? "needs_serious_help",
       verdictQuote: resolveStoredVerdictQuote(
         snapshot.report.shortHeadline,
