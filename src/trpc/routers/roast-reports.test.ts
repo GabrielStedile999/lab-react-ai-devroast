@@ -166,6 +166,22 @@ test("roastReports.getByRouteId exposes processing as a public route state", asy
   });
 });
 
+test("roastReports.getByRouteId returns null when no report exists", async () => {
+  const persistence: RoastPersistence = {
+    claimPendingGeneration: async () =>
+      createClaim(createSnapshot("pending"), false),
+    completeReport: async () => undefined,
+    createPendingReport: async () => ({ routeId: "route-fixed" }),
+    failReport: async () => undefined,
+    getReportByRouteId: async () => null,
+  };
+  const caller = createRoastReportsRouter({ persistence }).createCaller({});
+
+  const state = await caller.getByRouteId({ id: "missing-route" });
+
+  assert.equal(state, null);
+});
+
 test("roastReports.getByRouteId exposes completed roast payload as a public route state", async () => {
   const completedSnapshot = createSnapshot("completed", {
     completedAt: new Date("2026-03-24T12:00:05.000Z"),
