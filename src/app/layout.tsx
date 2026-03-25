@@ -17,9 +17,14 @@ const ibmPlexMono = IBM_Plex_Mono({
   weight: ["400", "500"],
 });
 
+const metadataBase = process.env.NEXT_PUBLIC_APP_ORIGIN
+  ? new URL(process.env.NEXT_PUBLIC_APP_ORIGIN)
+  : undefined;
+
 export const metadata: Metadata = {
   title: "devroast",
   description: "Paste your code. Get roasted.",
+  metadataBase,
 };
 
 export default function RootLayout({
