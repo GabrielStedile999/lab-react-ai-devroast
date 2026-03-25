@@ -1,7 +1,6 @@
 "use client";
 
 import { useMutation } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -12,6 +11,7 @@ import {
   getEditorLanguageLabel,
 } from "@/lib/editor-languages";
 import { useTRPC } from "@/trpc/client";
+import { useAppRouter } from "../../lib/app-router";
 
 import { CodeInputShell, MAX_CODE_CHARACTERS } from "./code-input-shell";
 import { homeCodeSample, homeStats } from "./home-data";
@@ -63,7 +63,7 @@ function createHeroCodeInputSubmitHandler({
 }
 
 export function HeroCodeInput({ children }: HeroCodeInputProps) {
-  const router = useRouter();
+  const router = useAppRouter();
   const trpc = useTRPC();
   const [code, setCode] = useState(homeCodeSample);
   const [detectedLanguage, setDetectedLanguage] =

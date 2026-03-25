@@ -4,11 +4,11 @@ import test from "node:test";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createTRPCClient, unstable_localLink } from "@trpc/client";
 import { JSDOM } from "jsdom";
-import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 
 import { roastGenerationInputSchema } from "@/features/roast/server";
+import { appRouter } from "@/lib/app-router";
 import { TRPCProvider } from "@/trpc/client";
 import { baseProcedure, createTRPCRouter } from "@/trpc/init";
 import type { AppRouter } from "@/trpc/routers/_app";
@@ -97,6 +97,14 @@ test("HeroCodeInput submits the selected payload and navigates to the created ro
       }),
     ],
   });
+  const TRPCProviderComponent = TRPCProvider as unknown as (props: {
+    children?: React.ReactNode;
+    queryClient: QueryClient;
+    trpcClient: typeof trpcClient;
+  }) => React.ReactNode;
+
+  const originalUseRouter = appRouter.useRouter;
+  appRouter.useRouter = () => router;
 
   const { HeroCodeInput } = await import("./hero-code-input");
   const container = document.createElement("div");
@@ -106,16 +114,12 @@ test("HeroCodeInput submits the selected payload and navigates to the created ro
   await act(async () => {
     root.render(
       createElement(
-        AppRouterContext.Provider,
-        { value: router },
+        QueryClientProvider,
+        { client: queryClient },
         createElement(
-          QueryClientProvider,
-          { client: queryClient },
-          createElement(
-            TRPCProvider,
-            { queryClient, trpcClient },
-            createElement(HeroCodeInput),
-          ),
+          TRPCProviderComponent,
+          { queryClient, trpcClient },
+          createElement(HeroCodeInput),
         ),
       ),
     );
@@ -154,6 +158,7 @@ test("HeroCodeInput submits the selected payload and navigates to the created ro
   await act(async () => {
     root.unmount();
   });
+  appRouter.useRouter = originalUseRouter;
   queryClient.clear();
   dom.window.close();
 });
