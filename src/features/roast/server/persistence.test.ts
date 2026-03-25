@@ -220,3 +220,124 @@ test("createDatabaseRoastPersistence wraps pending submission and report creatio
   assert.deepEqual(insertedSubmissions, []);
   assert.deepEqual(insertedReports, []);
 });
+
+test("createDatabaseRoastPersistence uses the injected database for report detail reads", async () => {
+  let selectCalls = 0;
+  const fakeRecord = {
+    report: {
+      completedAt: null,
+      createdAt: new Date("2026-03-24T12:00:00.000Z"),
+      errorMessage: null,
+      id: "report-1",
+      improvedCode: null,
+      model: null,
+      provider: null,
+      providerPayload: null,
+      publishedAt: null,
+      score: null,
+      shareSlug: null,
+      shortHeadline: null,
+      startedAt: null,
+      status: "pending",
+      submissionId: "submission-1",
+      summary: null,
+      updatedAt: new Date("2026-03-24T12:00:00.000Z"),
+      verdict: null,
+    },
+    submission: {
+      authorName: null,
+      charCount: roastInput.sourceCode.length,
+      createdAt: new Date("2026-03-24T12:00:00.000Z"),
+      id: "submission-1",
+      inputMethod: "paste",
+      language: "typescript",
+      lineCount: 3,
+      mode: "honest",
+      publicId: "route-fixed",
+      sessionId: null,
+      sourceCode: roastInput.sourceCode,
+      sourceHash: "hash",
+      updatedAt: new Date("2026-03-24T12:00:00.000Z"),
+      visibility: "private",
+    },
+  };
+
+  const fakeDatabase = {
+    select() {
+      selectCalls += 1;
+
+      return {
+        from() {
+          if (selectCalls === 1) {
+            return {
+              innerJoin() {
+                return {
+                  where() {
+                    return {
+                      orderBy() {
+                        return {
+                          limit() {
+                            return [fakeRecord];
+                          },
+                        };
+                      },
+                    };
+                  },
+                };
+              },
+            };
+          }
+
+          return {
+            where() {
+              return {
+                orderBy() {
+                  return selectCalls === 2
+                    ? [
+                        {
+                          category: "readability",
+                          createdAt: new Date("2026-03-24T12:00:00.000Z"),
+                          description:
+                            "A named variable would make the message clearer.",
+                          endColumn: null,
+                          endLine: null,
+                          id: "finding-1",
+                          orderIndex: 0,
+                          reportId: "report-1",
+                          severity: "warning",
+                          startColumn: null,
+                          startLine: null,
+                          title: "inline string building",
+                        },
+                      ]
+                    : [
+                        {
+                          content: "function greet(name: string) {",
+                          createdAt: new Date("2026-03-24T12:00:00.000Z"),
+                          id: "diff-1",
+                          lineType: "context",
+                          newLineNumber: 1,
+                          oldLineNumber: 1,
+                          orderIndex: 0,
+                          reportId: "report-1",
+                        },
+                      ];
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+  };
+
+  const persistence = createDatabaseRoastPersistence({
+    database: fakeDatabase as unknown as ReturnType<typeof invariantDb>,
+  });
+
+  const snapshot = await persistence.getReportByRouteId("route-fixed");
+
+  assert.equal(snapshot?.report.id, "report-1");
+  assert.equal(snapshot?.details.findings[0]?.id, "finding-1");
+  assert.equal(snapshot?.details.diffLines[0]?.id, "diff-1");
+});

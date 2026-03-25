@@ -292,8 +292,10 @@ function createMemoryRoastPersistence(
   } satisfies RoastPersistence;
 }
 
-async function getDatabaseReportDetails(reportId: string) {
-  const db = invariantDb();
+async function getDatabaseReportDetails(
+  db: ReturnType<typeof invariantDb>,
+  reportId: string,
+) {
   const [findings, diffLines] = await Promise.all([
     db
       .select()
@@ -487,7 +489,7 @@ export function createDatabaseRoastPersistence(
       }
 
       return {
-        details: await getDatabaseReportDetails(record.report.id),
+        details: await getDatabaseReportDetails(db, record.report.id),
         report: record.report,
         submission: record.submission,
       } satisfies RoastReportSnapshot;
